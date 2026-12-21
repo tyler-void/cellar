@@ -80,8 +80,9 @@ func RenderMesh(b *Buffer, mesh []geom.Triangle, modelPos geom.Vec3, color geom.
 }
 
 // meshLight is the brightness of a mesh face with unit outward normal n. Lit,
-// it uses the world's sun the same way lightAt does (ambient + Lambert n·L),
-// minus the shadow ray and AO: meshes cast no shadow ray (spec 003 FR-6).
+// it uses the world's sun the same way lightAt does (ambient scaled by face
+// axis, plus Lambert n·L), minus the shadow ray and AO: meshes cast no shadow
+// ray (spec 003 FR-6, D-008).
 // Unlit, it matches the world's flat path, one factor per axis direction.
 func meshLight(n geom.Vec3, sun Sun, lit bool) float64 {
 	if !lit {
@@ -101,7 +102,7 @@ func meshLight(n geom.Vec3, sun Sun, lit bool) float64 {
 	if diffuse < 0 {
 		diffuse = 0
 	}
-	light := sun.Ambient + sun.Intensity*diffuse
+	light := sun.Ambient*ambientScale(n) + sun.Intensity*diffuse
 	if light > 1 {
 		light = 1
 	}

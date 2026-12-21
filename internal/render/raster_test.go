@@ -79,12 +79,12 @@ func countReddish(b *Buffer) int {
 }
 
 // TestMeshLightFollowsSun checks FR-6's rule: a face toward the sun gets
-// ambient + intensity·(n·L), a face away from it gets only ambient, and the
-// unlit path matches the world's per-face factors.
+// ambient + intensity·(n·L), a face away from it gets only ambient (scaled
+// 1.0 for the bottom), and the unlit path matches the world's per-face factors.
 func TestMeshLightFollowsSun(t *testing.T) {
 	sun := DefaultSun()
 	up := geom.Vec3{Y: 1}
-	want := sun.Ambient + sun.Intensity*up.Dot(sun.Dir)
+	want := sun.Ambient*ambientY + sun.Intensity*up.Dot(sun.Dir)
 	if want > 1 {
 		want = 1
 	}

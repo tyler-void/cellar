@@ -1,6 +1,7 @@
 package render
 
 import (
+	"math"
 	"testing"
 
 	"github.com/tyler-void/cellar/internal/geom"
@@ -80,5 +81,41 @@ func TestLightAtDeterministic(t *testing.T) {
 		if lightAt(w, h, hp, sun) != first {
 			t.Fatal("lightAt is not deterministic across identical calls")
 		}
+	}
+}
+
+// TestShadedSideFacesDiffer is spec 003 D-008: the -X and -Z faces of a lone
+// block both face away from DefaultSun, so they get ambient light only. Scaled
+// by axis (X 1.3, Z 0.85) they must come out different, for the world
+// (lightAt) and for meshes (meshLight) alike, and the two must agree.
+func TestShadedSideFacesDiffer(t *testing.T) {
+	sun := DefaultSun()
+	if sun.Dir.X <= 0 || sun.Dir.Z <= 0 {
+		t.Fatal("test assumes the sun shines from +X,+Z")
+	}
+	w := world.New(9, 9, 9)
+	w.Set(4, 4, 4, world.Stone) // floating: no AO occluders, no shadow casters
+
+	negX := world.Hit{X: 4, Y: 4, Z: 4, Face: world.FaceNegX, Block: world.Stone, OK: true}
+	negZ := world.Hit{X: 4, Y: 4, Z: 4, Face: world.FaceNegZ, Block: world.Stone, OK: true}
+	lx := lightAt(w, negX, geom.Vec3{X: 4, Y: 4.5, Z: 4.5}, sun)
+	lz := lightAt(w, negZ, geom.Vec3{X: 4.5, Y: 4.5, Z: 4}, sun)
+	if lx == lz {
+		t.Fatalf("world: shaded -X and -Z faces are both %.4f; they should differ", lx)
+	}
+	if want := sun.Ambient * ambientX; math.Abs(lx-want) > 1e-12 {
+		t.Fatalf("world -X face: got %.4f, want ambient×1.3 = %.4f", lx, want)
+	}
+	if want := sun.Ambient * ambientZ; math.Abs(lz-want) > 1e-12 {
+		t.Fatalf("world -Z face: got %.4f, want ambient×0.85 = %.4f", lz, want)
+	}
+
+	mx := meshLight(geom.Vec3{X: -1}, sun, true)
+	mz := meshLight(geom.Vec3{Z: -1}, sun, true)
+	if mx == mz {
+		t.Fatalf("mesh: shaded -X and -Z faces are both %.4f; they should differ", mx)
+	}
+	if mx != lx || mz != lz {
+		t.Fatalf("mesh and world disagree: mesh %.4f/%.4f, world %.4f/%.4f", mx, mz, lx, lz)
 	}
 }

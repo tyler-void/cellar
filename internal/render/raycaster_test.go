@@ -58,7 +58,7 @@ func TestRenderWorldNoFisheye(t *testing.T) {
 }
 
 // BenchmarkFrame times the lit raycast of a flat wall that fills the view.
-// The generated world costs about 1.5 times as much at the same size: see
+// The generated world costs about 1.4 times as much at the same size: see
 // game.BenchmarkWorldFrame.
 func BenchmarkFrame(b *testing.B) {
 	w, cam := buildWall()

@@ -1,6 +1,8 @@
 package render
 
 import (
+	"math"
+
 	"github.com/tyler-void/cellar/internal/geom"
 	"github.com/tyler-void/cellar/internal/world"
 )
@@ -25,15 +27,37 @@ const (
 	shadowDist = 24.0
 	shadowBias = 0.02
 	aoMin      = 0.55
+
+	// Ambient light is scaled by the face's axis so the faces turned away
+	// from the sun do not all come out one shade (spec 003 D-008).
+	ambientX = 1.3
+	ambientY = 1.0
+	ambientZ = 0.85
 )
+
+// ambientScale is the ambient multiplier for a face with unit normal n, chosen
+// by n's dominant axis: X faces 1.3, Z faces 0.85, top and bottom 1.0. Both
+// the world (lightAt) and meshes (meshLight) use it.
+func ambientScale(n geom.Vec3) float64 {
+	ax, ay, az := math.Abs(n.X), math.Abs(n.Y), math.Abs(n.Z)
+	switch {
+	case ay >= ax && ay >= az:
+		return ambientY
+	case ax >= az:
+		return ambientX
+	default:
+		return ambientZ
+	}
+}
 
 func faceNormal(f world.Face) geom.Vec3 {
 	x, y, z := f.Normal()
 	return geom.Vec3{X: float64(x), Y: float64(y), Z: float64(z)}
 }
 
-// lightAt returns a brightness multiplier for a surface hit: directional sun
-// (Lambert) gated by a hard shadow ray, scaled by ambient occlusion. Pure,
+// lightAt returns a brightness multiplier for a surface hit: ambient scaled by
+// face axis, plus the directional sun (Lambert) gated by a hard shadow ray,
+// all scaled by ambient occlusion. Pure,
 // deterministic, allocation-free.
 func lightAt(w *world.World, hit world.Hit, hitPoint geom.Vec3, sun Sun) float64 {
 	n := faceNormal(hit.Face)
@@ -49,7 +73,7 @@ func lightAt(w *world.World, hit world.Hit, hitPoint geom.Vec3, sun Sun) float64
 			direct = sun.Intensity * diffuse
 		}
 	}
-	light := (sun.Ambient + direct) * aoFactor(w, hit, hitPoint)
+	light := (sun.Ambient*ambientScale(n) + direct) * aoFactor(w, hit, hitPoint)
 	if light > 1 {
 		light = 1
 	}
