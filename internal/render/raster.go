@@ -8,6 +8,16 @@ import (
 	"github.com/tyler-void/cellar/internal/world"
 )
 
+// viewAspect is the view's width over its height on screen: pixels across
+// over pixels down, times the shape of one pixel (spec 003 FR-21).
+func viewAspect(b *Buffer) float64 {
+	a := b.PixelAspect
+	if a <= 0 {
+		a = 1
+	}
+	return float64(b.W) / float64(b.H) * a
+}
+
 // projV is a vertex projected to pixel space with its camera-Z depth.
 type projV struct {
 	x, y, z float64
@@ -30,7 +40,7 @@ func newBasis(cam *camera.Camera, b *Buffer) basis {
 		right:  cam.Right(),
 		up:     cam.Up(),
 		tanF:   math.Tan(cam.FOV / 2),
-		aspect: float64(b.W) / float64(b.H),
+		aspect: viewAspect(b),
 		w:      b.W,
 		h:      b.H,
 	}

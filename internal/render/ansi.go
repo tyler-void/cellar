@@ -6,11 +6,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/tyler-void/cellar/internal/geom"
+	"github.com/tyler-void/cellar/internal/glyph"
 )
 
 const (
-	lowerHalfBlock = '▄'
-	fullBlock      = '█'
+	fullBlock = '█'
 
 	// cellBytes bounds what one cell can cost: a cursor move "\x1b[RRRRR;CCCCCH"
 	// (14), a bold change (5), both colours "\x1b[38;2;r;g;b;48;2;r;g;bm" (36)
@@ -39,9 +39,10 @@ func init() {
 // whole. It skips cells that look the same as what is on screen, moves the
 // cursor only when it has to (forward on the same row, or to a new row),
 // sends only the colour that changed, and picks each scene cell's glyph to
-// need the fewest colour changes: the upper half-block, the lower half-block
-// with the colours swapped, a space in the background colour or a full
-// block in the foreground colour all look the same.
+// need the fewest colour changes: a pattern in fg on bg looks the same as the
+// inverse pattern in bg on fg (▀ and ▄ in half-block mode), and a uniform
+// cell is a space in the background colour or a full block in the
+// foreground colour.
 //
 // With tol > 0 a scene cell is skipped while every channel of both pixels is
 // within tol of what is on screen. prev always holds what is on screen, not
@@ -148,9 +149,10 @@ func (p *ansiPresenter) Present(b *Buffer) {
 }
 
 // same reports whether cell c may be skipped because the terminal already
-// shows on, exactly, or within tol for scene cells.
+// shows on: exactly, or for scene cells with the same pattern, within tol.
+// Scene cells are canonical, so equal looks compare equal.
 func (p *ansiPresenter) same(on, c Cell) bool {
-	if p.tol == 0 || on.Rune != 0 || c.Rune != 0 {
+	if p.tol == 0 || on.Rune != 0 || c.Rune != 0 || on.Mask != c.Mask {
 		return on == c
 	}
 	return near(on.Fg, c.Fg, p.tol) && near(on.Bg, c.Bg, p.tol)
@@ -199,7 +201,7 @@ func (p *ansiPresenter) moveTo(x, y int) {
 
 func (p *ansiPresenter) emit(c Cell) {
 	if c.Rune == 0 {
-		p.emitScene(c.Fg, c.Bg)
+		p.emitScene(c)
 		return
 	}
 	if c.Rune == ' ' { // only the background shows
@@ -212,30 +214,32 @@ func (p *ansiPresenter) emit(c Cell) {
 	p.buf = utf8.AppendRune(p.buf, c.Rune)
 }
 
-// emitScene draws two pixels, top over bottom, with whichever glyph needs the
-// fewest colour changes.
-func (p *ansiPresenter) emitScene(topRGB, botRGB geom.RGB) {
-	top, bot := rgbColor(topRGB), rgbColor(botRGB)
-	if top == bot {
-		if p.fgOK && p.fg == top {
+// emitScene draws a scene cell with whichever glyph needs the fewest colour
+// changes: its pattern in Fg on Bg, or the inverse pattern with the colours
+// swapped. A uniform cell (Mask 0) is a full block if the foreground already
+// has its colour, else a space.
+func (p *ansiPresenter) emitScene(c Cell) {
+	fg, bg := rgbColor(c.Fg), rgbColor(c.Bg)
+	if c.Mask == glyph.Empty {
+		if p.fgOK && p.fg == bg {
 			p.setBold(false)
 			p.buf = utf8.AppendRune(p.buf, fullBlock)
 			return
 		}
-		p.setColors(p.fg, top, false)
+		p.setColors(p.fg, bg, false)
 		p.buf = append(p.buf, ' ')
 		return
 	}
 	p.setBold(false)
-	upper := p.cost(p.fgOK, p.fg, top) + p.cost(p.bgOK, p.bg, bot)
-	lower := p.cost(p.fgOK, p.fg, bot) + p.cost(p.bgOK, p.bg, top)
-	if lower < upper {
-		p.setColors(bot, top, true)
-		p.buf = utf8.AppendRune(p.buf, lowerHalfBlock)
+	direct := p.cost(p.fgOK, p.fg, fg) + p.cost(p.bgOK, p.bg, bg)
+	swapped := p.cost(p.fgOK, p.fg, bg) + p.cost(p.bgOK, p.bg, fg)
+	if swapped < direct {
+		p.setColors(bg, fg, true)
+		p.buf = utf8.AppendRune(p.buf, glyph.Octant[^c.Mask])
 		return
 	}
-	p.setColors(top, bot, true)
-	p.buf = utf8.AppendRune(p.buf, upperHalfBlock)
+	p.setColors(fg, bg, true)
+	p.buf = utf8.AppendRune(p.buf, glyph.Octant[c.Mask])
 }
 
 func (p *ansiPresenter) cost(known bool, have, want tcolor) int {

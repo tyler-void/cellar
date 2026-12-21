@@ -29,6 +29,8 @@ const (
 	ToggleFly
 	ToggleLighting
 	ToggleHelp
+	ToggleGlyph // half-blocks ↔ octants
+	ToggleInfo  // the cells/pixels/scale/ms line
 	Quit
 )
 
@@ -78,6 +80,10 @@ func Map(ev *tcell.EventKey) (Action, int) {
 			return ToggleLighting, 0
 		case 'h', 'H', '?':
 			return ToggleHelp, 0
+		case 'o', 'O':
+			return ToggleGlyph, 0
+		case 'i', 'I':
+			return ToggleInfo, 0
 		case '1', '2', '3', '4', '5', '6', '7', '8', '9':
 			return SelectSlot, int(ev.Rune() - '1')
 		}

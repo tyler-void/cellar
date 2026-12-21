@@ -35,7 +35,7 @@ func newWorldPass(b *Buffer, w *world.World, cam *camera.Camera, sun Sun, lit bo
 		fwd:    cam.Direction(),
 		right:  cam.Right(),
 		up:     cam.Up(),
-		aspect: float64(b.W) / float64(b.H),
+		aspect: viewAspect(b),
 		tanF:   math.Tan(cam.FOV / 2),
 		invW:   1.0 / float64(b.W),
 		invH:   1.0 / float64(b.H),

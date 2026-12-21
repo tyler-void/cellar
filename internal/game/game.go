@@ -21,9 +21,11 @@ type Game struct {
 	world  *world.World
 	cam    *camera.Camera
 	body   *physics.Body
-	buf    *render.Buffer
+	buf    *render.Buffer // the glyph grid the presenter shows
+	scene  *render.Buffer // where the scene renders when the scale is below 1
 	pool   *render.Pool
 	pres   render.Presenter
+	scaler scaler
 	sun    render.Sun
 	target world.Hit
 
@@ -36,12 +38,20 @@ type Game struct {
 	turnSpeed float64
 	lit       bool
 	showHelp  bool
+	showInfo  bool
+
+	// Times of the last frame, in ms: the whole render() (D-010) and the
+	// scene share (raycast, meshes, selection), for the scaler and the HUD.
+	frameMs, sceneMs float64
 }
 
-// Options choose how frames reach the terminal. The zero value is the default.
+// Options choose how frames are drawn and reach the terminal. The zero value
+// is the default: half-blocks, automatic scale, automatic presenter.
 type Options struct {
-	Present string // render.PresentAuto (""), PresentANSI or PresentTcell
-	Tol     int    // ANSI presenter colour tolerance; 0 is lossless
+	Present string       // render.PresentAuto (""), PresentANSI or PresentTcell
+	Tol     int          // ANSI presenter colour tolerance; 0 is lossless
+	Glyph   render.Glyph // render.Half or render.Octants (main resolves "auto")
+	Scale   float64      // 0: automatic (FR-22); else fixed at 1, 0.75 or 0.5
 }
 
 // New builds a game with a freshly generated world sized to the terminal. The
@@ -63,7 +73,9 @@ func New(scr tcell.Screen, cols, rows int, opt Options) *Game {
 		cam:       cam,
 		body:      body,
 		buf:       render.NewBuffer(cols, rows),
+		scene:     render.NewSceneBuffer(cols*2, rows*4),
 		pool:      render.NewPool(runtime.GOMAXPROCS(0)),
+		scaler:    newScaler(opt.Scale),
 		pres:      render.NewPresenter(scr, opt.Present, opt.Tol),
 		sun:       render.DefaultSun(),
 		selected:  world.Placeable[0],
@@ -84,6 +96,8 @@ func New(scr tcell.Screen, cols, rows int, opt Options) *Game {
 			Color: geom.RGB{R: 220, G: 60, B: 200},
 		},
 	}
+	g.buf.SetGlyph(opt.Glyph)
+	g.updateAspect()
 	return g
 }
 

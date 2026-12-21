@@ -113,7 +113,7 @@ func TestANSIOverlayClears(t *testing.T) {
 	present(t, p, &out, scr, b)
 	screenMatches(t, scr, b, 0, "after hiding help")
 	for x := 1; x < 45; x++ {
-		if top, bot, ok := termtest.Pixels(scr.At(x, 1)); !ok || top != termtest.RGB(Sky) || bot != termtest.RGB(Sky) {
+		if col, ok := termtest.Uniform(scr.At(x, 1)); !ok || col != termtest.RGB(Sky) {
 			t.Fatalf("stale help text %+v at (%d,1)", scr.At(x, 1), x)
 		}
 	}
@@ -243,7 +243,7 @@ func TestANSIGlyphs(t *testing.T) {
 
 // wantOf turns a resolved framebuffer cell into what the decoder should show.
 func wantOf(c Cell) termtest.Want {
-	w := termtest.Want{Rune: c.Rune, Fg: termtest.RGB(c.Fg), Bg: termtest.RGB(c.Bg), Bold: c.Bold}
+	w := termtest.Want{Rune: c.Rune, Mask: c.Mask, Fg: termtest.RGB(c.Fg), Bg: termtest.RGB(c.Bg), Bold: c.Bold}
 	if c.FgPal != 0 {
 		w.Fg = termtest.Color{Pal: c.FgPal}
 	}

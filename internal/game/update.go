@@ -3,6 +3,7 @@ package game
 import (
 	"github.com/tyler-void/cellar/internal/input"
 	"github.com/tyler-void/cellar/internal/physics"
+	"github.com/tyler-void/cellar/internal/render"
 	"github.com/tyler-void/cellar/internal/world"
 )
 
@@ -74,6 +75,14 @@ func (g *Game) apply(a input.Action, payload int, in *physics.Intent) bool {
 		g.lit = !g.lit
 	case input.ToggleHelp:
 		g.showHelp = !g.showHelp
+	case input.ToggleGlyph:
+		if g.buf.Glyph() == render.Octants {
+			g.setGlyph(render.Half)
+		} else {
+			g.setGlyph(render.Octants)
+		}
+	case input.ToggleInfo:
+		g.showInfo = !g.showInfo
 	}
 	return false
 }

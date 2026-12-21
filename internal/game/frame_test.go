@@ -9,63 +9,94 @@ import (
 )
 
 // TestFrameAllocs is spec 003 FR-11, the allocation gate: a whole frame
-// (raycast on the worker pool, meshes, HUD and the ANSI presenter writing to
-// a terminal) allocates nothing, idle or turning. An idle frame also writes
-// nothing to the terminal (AC-4).
+// (raycast on the worker pool, meshes, HUD, compose with the octant fit, and
+// the ANSI presenter writing to a terminal) allocates nothing, idle or
+// turning, with half-blocks and with octants, and changing the render scale
+// allocates nothing either. An idle frame also writes nothing to the
+// terminal (AC-4).
 func TestFrameAllocs(t *testing.T) {
-	g, tty := newTtyGame(t, 120, 40, Options{Present: render.PresentANSI}, false)
-	g.render()
-	g.render()
+	for _, gl := range []render.Glyph{render.Half, render.Octants} {
+		t.Run(gl.String(), func(t *testing.T) {
+			g, tty := newTtyGame(t, 120, 40, Options{Present: render.PresentANSI, Glyph: gl}, false)
+			g.showInfo = true // the info line draws numbers too
+			g.render()
+			g.render()
 
-	tty.written.Store(0)
-	if n := testing.AllocsPerRun(50, g.render); n != 0 {
-		t.Errorf("idle frame: %v allocations, want 0", n)
-	}
-	if w := tty.written.Load(); w != 0 {
-		t.Errorf("idle frames wrote %d bytes, want 0", w)
-	}
+			tty.written.Store(0)
+			if n := testing.AllocsPerRun(50, g.render); n != 0 {
+				t.Errorf("idle frame: %v allocations, want 0", n)
+			}
+			if w := tty.written.Load(); w != 0 {
+				t.Errorf("idle frames wrote %d bytes, want 0", w)
+			}
 
-	turn := func() {
-		g.cam.Yaw += g.turnSpeed
-		g.recomputeTarget()
-		g.render()
-	}
-	if n := testing.AllocsPerRun(50, turn); n != 0 {
-		t.Errorf("turning frame: %v allocations, want 0", n)
-	}
-	if tty.written.Load() == 0 {
-		t.Error("turning frames wrote nothing; the test is not measuring output")
+			turn := func() {
+				g.cam.Yaw += g.turnSpeed
+				g.recomputeTarget()
+				g.render()
+			}
+			if n := testing.AllocsPerRun(50, turn); n != 0 {
+				t.Errorf("turning frame: %v allocations, want 0", n)
+			}
+			if tty.written.Load() == 0 {
+				t.Error("turning frames wrote nothing; the test is not measuring output")
+			}
+
+			frame := 0
+			rescale := func() {
+				frame++
+				g.scaler.idx = frame % len(scaleSteps)
+				g.cam.Yaw += g.turnSpeed
+				g.render()
+			}
+			if n := testing.AllocsPerRun(30, rescale); n != 0 {
+				t.Errorf("changing the scale: %v allocations per frame, want 0", n)
+			}
+		})
 	}
 }
 
-// TestANSIPicture is spec 003 FR-12, the correctness gate: over the 200-frame
-// test path (turning, edits, HUD toggles, lighting and flight, a resize) the
-// bytes the ANSI presenter writes, replayed by a strict decoder, show exactly
-// the framebuffer after every frame.
+// TestANSIPicture is spec 003 FR-12 and AC-11, the correctness gate: over
+// the 200-frame test path (turning, edits, HUD toggles, lighting and flight,
+// a resize, glyph switches and scale changes), starting in each glyph mode,
+// the bytes the ANSI presenter writes, replayed by a strict decoder, show
+// exactly the composed frame (the fitted octants) after every frame.
 func TestANSIPicture(t *testing.T) {
-	g, tty := newTtyGame(t, 120, 40, Options{Present: render.PresentANSI}, true)
-	scr := termtest.New(120, 40)
-	tty.take() // anything tcell wrote while setting up
-	for i := 0; i < pathFrames; i++ {
-		pathStep(g, i)
-		if g.buf.Cols() != scr.W || g.buf.Rows() != scr.H {
-			scr.Resize(g.buf.Cols(), g.buf.Rows())
-			for j := range scr.Cells { // a resized terminal may show anything
-				scr.Cells[j] = termtest.Cell{Rune: '?'}
-			}
-		}
-		g.render()
-		if err := scr.Feed(tty.take()); err != nil {
-			t.Fatalf("frame %d: %v", i, err)
-		}
-		for cy := 0; cy < scr.H; cy++ {
-			for cx := 0; cx < scr.W; cx++ {
-				want := g.buf.Cell(cx, cy)
-				if got := scr.At(cx, cy); !termtest.Shows(got, wantOf(want), 0) {
-					t.Fatalf("frame %d cell (%d,%d): terminal shows %+v, frame has %+v", i, cx, cy, got, want)
+	for _, gl := range []render.Glyph{render.Half, render.Octants} {
+		t.Run(gl.String(), func(t *testing.T) {
+			g, tty := newTtyGame(t, 120, 40, Options{Present: render.PresentANSI, Glyph: gl}, true)
+			scr := termtest.New(120, 40)
+			tty.take() // anything tcell wrote while setting up
+			octantFrames := 0
+			for i := 0; i < pathFrames; i++ {
+				pathStep(g, i)
+				if g.buf.Cols() != scr.W || g.buf.Rows() != scr.H {
+					scr.Resize(g.buf.Cols(), g.buf.Rows())
+					for j := range scr.Cells { // a resized terminal may show anything
+						scr.Cells[j] = termtest.Cell{Rune: '?'}
+					}
+				}
+				g.render()
+				if g.buf.Glyph() == render.Octants {
+					octantFrames++
+				}
+				if err := scr.Feed(tty.take()); err != nil {
+					t.Fatalf("frame %d: %v", i, err)
+				}
+				for cy := 0; cy < scr.H; cy++ {
+					for cx := 0; cx < scr.W; cx++ {
+						want := g.buf.Cell(cx, cy)
+						if got := scr.At(cx, cy); !termtest.Shows(got, wantOf(want), 0) {
+							t.Fatalf("frame %d (%v, scale %v) cell (%d,%d): terminal shows %+v, frame has %+v",
+								i, g.buf.Glyph(), g.scaler.Scale(), cx, cy, got, want)
+						}
+					}
 				}
 			}
-		}
+			if octantFrames == 0 || octantFrames == pathFrames {
+				t.Fatalf("the path should cover both glyph modes (%d of %d frames in octants)", octantFrames, pathFrames)
+			}
+		})
 	}
 }
 
@@ -90,8 +121,8 @@ func TestHUDClearsANSI(t *testing.T) {
 		t.Fatal(err)
 	}
 	for x := 1; x < 45; x++ {
-		top, bot, ok := termtest.Pixels(scr.At(x, 1))
-		if !ok || top != termtest.RGB(render.Sky) || bot != termtest.RGB(render.Sky) {
+		col, ok := termtest.Uniform(scr.At(x, 1))
+		if !ok || col != termtest.RGB(render.Sky) {
 			t.Fatalf("stale help text %+v at (%d,1) after hiding help", scr.At(x, 1), x)
 		}
 	}
@@ -167,7 +198,7 @@ func TestPresenterChoice(t *testing.T) {
 
 // wantOf turns a resolved framebuffer cell into what the decoder should show.
 func wantOf(c render.Cell) termtest.Want {
-	w := termtest.Want{Rune: c.Rune, Fg: termtest.RGB(c.Fg), Bg: termtest.RGB(c.Bg), Bold: c.Bold}
+	w := termtest.Want{Rune: c.Rune, Mask: c.Mask, Fg: termtest.RGB(c.Fg), Bg: termtest.RGB(c.Bg), Bold: c.Bold}
 	if c.FgPal != 0 {
 		w.Fg = termtest.Color{Pal: c.FgPal}
 	}

@@ -39,6 +39,7 @@ func (g *Game) Run() {
 	defer ticker.Stop()
 	defer g.Close()
 
+	start := time.Now()
 	g.recomputeTarget()
 	g.render()
 
@@ -60,7 +61,12 @@ func (g *Game) Run() {
 		physics.Step(g.world, g.body, intent, g.cam.Yaw, dt)
 		g.cam.Pos = g.body.Eye()
 		g.recomputeTarget()
+		// The scaler sees the whole render(), the write to the terminal
+		// included: a slow terminal shows up only there (D-010).
+		t0 := time.Now()
 		g.render()
+		g.frameMs = float64(time.Since(t0).Microseconds()) / 1000
+		g.scaler.Observe(time.Since(start).Seconds(), g.frameMs, g.sceneMs)
 		<-ticker.C
 	}
 }
@@ -79,30 +85,85 @@ func (g *Game) handle(ev tcell.Event, intent *physics.Intent) bool {
 }
 
 // resize sizes the frame to cols×rows terminal cells and makes the next
-// frame a full redraw.
+// frame a full redraw. The scene buffer grows to hold a full-size octant
+// frame, so later scale changes allocate nothing.
 func (g *Game) resize(cols, rows int) {
 	g.buf.Resize(cols, rows)
+	if cap(g.scene.Color) < cols*2*rows*4 {
+		g.scene = render.NewSceneBuffer(cols*2, rows*4)
+	}
+	g.updateAspect()
 	g.pres.Invalidate()
 }
 
-// render runs the full pass order into the shared buffer: the scene, then the
-// HUD into the buffer's overlay, then the presenter puts the result on the
-// terminal.
-func (g *Game) render() {
-	g.buf.Clear(render.Sky)
-	g.pool.RenderWorld(g.buf, g.world, g.cam, g.sun, g.lit)
-	for i := range g.entities {
-		render.RenderMesh(g.buf, g.entities[i].Mesh, g.entities[i].Pos, g.entities[i].Color, g.cam, g.sun, g.lit)
+// setGlyph switches between half-blocks and octants. It allocates nothing.
+func (g *Game) setGlyph(gl render.Glyph) {
+	g.buf.SetGlyph(gl)
+	g.updateAspect()
+	g.pres.Invalidate()
+}
+
+// updateAspect reads the cell size in pixels from the terminal (tcell's
+// WindowSize) and sets the shape of one framebuffer pixel, so blocks stay
+// square (spec 003 FR-21). A terminal that reports no pixel size is taken
+// to have cells twice as tall as wide.
+func (g *Game) updateAspect() {
+	cellW, cellH := 1.0, 2.0
+	if tty, ok := g.scr.Tty(); ok && tty != nil {
+		if ws, err := tty.WindowSize(); err == nil && ws.Width > 0 && ws.Height > 0 && ws.PixelWidth > 0 && ws.PixelHeight > 0 {
+			cellW = float64(ws.PixelWidth) / float64(ws.Width)
+			cellH = float64(ws.PixelHeight) / float64(ws.Height)
+		}
 	}
-	render.RenderHeld(g.buf, g.heldMesh, render.BlockColor(g.selected), g.cam, g.sun, g.lit)
-	render.RenderSelection(g.buf, g.target, g.cam)
-	render.RenderHUD(g.buf, render.HUDState{
+	gx, gy := g.buf.Glyph().Size()
+	g.buf.PixelAspect = (cellW / float64(gx)) / (cellH / float64(gy))
+}
+
+// render runs the full pass order. The scene (raycast, meshes, selection)
+// goes into the glyph grid's own pixels, or, when the scale is below 1, into
+// the smaller scene buffer that is then scaled up to it (FR-22). Then the HUD
+// goes into the overlay, the pool composes every cell (fitting octants), and
+// the presenter puts the result on the terminal. It allocates nothing.
+func (g *Game) render() {
+	out := g.buf
+	tgt := out
+	if s := g.scaler.Scale(); s < 1 {
+		w := int(float64(out.W)*s + 0.5)
+		h := int(float64(out.H)*s + 0.5)
+		g.scene.ResizePixels(w, h)
+		// Same view on screen: the scene's pixels are wider or taller by
+		// however much rounding the scale left.
+		g.scene.PixelAspect = out.PixelAspect * float64(out.W*g.scene.H) / float64(g.scene.W*out.H)
+		tgt = g.scene
+	}
+	out.Clear(render.Sky)
+	if tgt != out {
+		tgt.Clear(render.Sky)
+	}
+
+	t0 := time.Now()
+	g.pool.RenderWorld(tgt, g.world, g.cam, g.sun, g.lit)
+	for i := range g.entities {
+		render.RenderMesh(tgt, g.entities[i].Mesh, g.entities[i].Pos, g.entities[i].Color, g.cam, g.sun, g.lit)
+	}
+	render.RenderHeld(tgt, g.heldMesh, render.BlockColor(g.selected), g.cam, g.sun, g.lit)
+	render.RenderSelection(tgt, g.target, g.cam)
+	g.sceneMs = float64(time.Since(t0).Microseconds()) / 1000
+	if tgt != out {
+		g.pool.Upscale(out, tgt)
+	}
+
+	render.RenderHUD(out, render.HUDState{
 		Selected: g.selected,
 		Targeted: g.target.OK,
 		Flying:   g.body.Mode == physics.Fly,
 		Lit:      g.lit,
 		Pos:      g.cam.Pos,
 		ShowHelp: g.showHelp,
+		ShowInfo: g.showInfo,
+		Scale:    g.scaler.Scale(),
+		FrameMs:  g.frameMs,
 	})
-	g.pres.Present(g.buf)
+	g.pool.Compose(out)
+	g.pres.Present(out)
 }

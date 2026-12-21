@@ -2,6 +2,8 @@ package render
 
 import (
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/tyler-void/cellar/internal/glyph"
 )
 
 // Presenter puts a finished frame on the terminal (spec 003 FR-9). It keeps
@@ -69,8 +71,11 @@ func (p *tcellPresenter) Present(b *Buffer) {
 			}
 			p.prev[i] = c
 			r := c.Rune
-			if r == 0 {
+			if r == 0 { // scene: its pattern; a uniform cell as ▀ in one colour
 				r = upperHalfBlock
+				if c.Mask != 0 {
+					r = glyph.Octant[c.Mask]
+				}
 			}
 			fg := tcell.NewRGBColor(int32(c.Fg.R), int32(c.Fg.G), int32(c.Fg.B))
 			if c.FgPal != 0 {

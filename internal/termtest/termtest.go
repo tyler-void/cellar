@@ -15,12 +15,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/tyler-void/cellar/internal/geom"
+	"github.com/tyler-void/cellar/internal/glyph"
 )
 
-// Block glyphs whose look is two pixels.
+// Block glyphs the tests look for by name.
 const (
 	Upper = '▀'
-	Lower = '▄'
 	Full  = '█'
 )
 
@@ -239,41 +239,59 @@ func ints(params string) ([]int, error) {
 	return out, nil
 }
 
-// Pixels returns the two colours a block cell shows, top and bottom (space,
-// upper, lower or full block). ok is false for any other rune.
-func Pixels(c Cell) (top, bot Color, ok bool) {
-	switch c.Rune {
-	case ' ':
-		return c.Bg, c.Bg, true
-	case Upper:
-		return c.Fg, c.Bg, true
-	case Lower:
-		return c.Bg, c.Fg, true
-	case Full:
-		return c.Fg, c.Fg, true
+// Look reads a block cell as an octant pattern with its two colours, in
+// canonical form (as render.Cell stores scene cells): a uniform cell is mask
+// 0 with fg == bg, otherwise octant 1 is in fg. ok is false for a rune that is
+// not one of the 256 octant characters.
+func Look(c Cell) (mask uint8, fg, bg Color, ok bool) {
+	m, ok := glyph.Mask(c.Rune)
+	if !ok {
+		return 0, Color{}, Color{}, false
 	}
-	return Color{}, Color{}, false
+	m2, f2, b2 := canon(m, c.Fg, c.Bg)
+	return m2, f2, b2, true
+}
+
+func canon(m uint8, fg, bg Color) (uint8, Color, Color) {
+	switch {
+	case m == glyph.Empty || fg == bg:
+		return 0, bg, bg
+	case m == glyph.Full:
+		return 0, fg, fg
+	case m&1 == 0:
+		return ^m, bg, fg
+	}
+	return m, fg, bg
+}
+
+// Uniform reports the single colour a block cell shows, if it shows one.
+func Uniform(c Cell) (Color, bool) {
+	m, fg, _, ok := Look(c)
+	return fg, ok && m == 0
 }
 
 // Want is a cell as the framebuffer means it, in the terms of render.Cell:
-// Rune 0 is a scene cell of two RGB pixels, Fg on top of Bg; a space shows
-// only Bg; any other rune is text in Fg on Bg.
+// Rune 0 is a scene cell, the canonical pattern Mask in Fg on Bg (a uniform
+// cell is Mask 0 with Fg == Bg); a space shows only Bg; any other rune is
+// text in Fg on Bg.
 type Want struct {
 	Rune   rune
+	Mask   uint8
 	Fg, Bg Color
 	Bold   bool
 }
 
-// Shows reports whether the terminal cell got looks like want. Scene pixels
-// may differ by up to tol per RGB channel; everything else must match exactly.
+// Shows reports whether the terminal cell got looks like want. Scene colours
+// may differ by up to tol per RGB channel; patterns and everything else must
+// match exactly.
 func Shows(got Cell, want Want, tol int) bool {
 	switch want.Rune {
 	case 0:
-		top, bot, ok := Pixels(got)
-		return ok && near(top, want.Fg, tol) && near(bot, want.Bg, tol)
+		m, fg, bg, ok := Look(got)
+		return ok && m == want.Mask && near(fg, want.Fg, tol) && near(bg, want.Bg, tol)
 	case ' ':
-		top, bot, ok := Pixels(got)
-		return ok && top == want.Bg && bot == want.Bg
+		c, ok := Uniform(got)
+		return ok && c == want.Bg
 	}
 	return got.Rune == want.Rune && got.Fg == want.Fg && got.Bg == want.Bg && got.Bold == want.Bold
 }

@@ -10,10 +10,20 @@ import (
 	"github.com/tyler-void/cellar/internal/world"
 )
 
-// bandRows is how many pixel rows a worker claims at a time. Bands are small
-// so that cheap rows (sky) and expensive rows (ground, with shadow rays and
-// AO) spread evenly over the workers.
+// bandRows is how many rows a worker claims at a time: pixel rows for the
+// world raycast and for upscaling, cell rows for compose. Bands are small so
+// that cheap rows (sky) and expensive rows (ground, with shadow rays and AO)
+// spread evenly over the workers.
 const bandRows = 4
+
+// poolJob is the kind of work a frame's bands do.
+type poolJob uint8
+
+const (
+	jobWorld   poolJob = iota // worldPass.rows over pixel rows
+	jobCompose                // Buffer.composeRows over cell rows
+	jobUpscale                // Buffer.upscaleRows over pixel rows
+)
 
 // Pool renders the world pass on several goroutines (spec 003 FR-13). The
 // goroutines start once, in NewPool, and wait for work between frames, so a
@@ -31,8 +41,12 @@ type Pool struct {
 	helpers int           // goroutines besides the caller
 	start   chan struct{} // one token per helper per frame
 	done    sync.WaitGroup
-	pass    worldPass    // written before the tokens are sent, read after
-	next    atomic.Int64 // first row of the next unclaimed band
+	// The current job, written before the tokens are sent and read after.
+	job      poolJob
+	pass     worldPass
+	dst, src *Buffer
+	limit    int          // rows in the job
+	next     atomic.Int64 // first row of the next unclaimed band
 
 	mu       sync.Mutex
 	panicked *WorkerPanic // first panic of the current frame
@@ -91,7 +105,7 @@ func (p *Pool) safeWork(helper bool) {
 }
 
 func (p *Pool) work(helper bool) {
-	h := p.pass.b.H
+	h := p.limit
 	for {
 		y0 := int(p.next.Add(bandRows)) - bandRows
 		if y0 >= h {
@@ -104,7 +118,14 @@ func (p *Pool) work(helper bool) {
 		if testBandHook != nil {
 			testBandHook(y0, helper)
 		}
-		p.pass.rows(y0, y1)
+		switch p.job {
+		case jobWorld:
+			p.pass.rows(y0, y1)
+		case jobCompose:
+			p.dst.composeRows(y0, y1)
+		case jobUpscale:
+			p.dst.upscaleRows(p.src, y0, y1)
+		}
 	}
 }
 
@@ -113,11 +134,33 @@ func (p *Pool) work(helper bool) {
 // *WorkerPanic after all workers have stopped.
 func (p *Pool) RenderWorld(b *Buffer, w *world.World, cam *camera.Camera, sun Sun, lit bool) {
 	p.pass = newWorldPass(b, w, cam, sun, lit)
+	p.run(jobWorld, b.H)
+}
+
+// Compose is Buffer.Compose split across the pool's workers.
+func (p *Pool) Compose(b *Buffer) {
+	p.dst = b
+	p.run(jobCompose, b.rows)
+	b.composed = true
+}
+
+// Upscale is Buffer.Upscale split across the pool's workers.
+func (p *Pool) Upscale(dst, src *Buffer) {
+	p.dst, p.src = dst, src
+	p.run(jobUpscale, dst.H)
+	dst.composed = false
+}
+
+// run does one job over limit rows: on the caller alone when the pool has
+// no helpers, otherwise across every worker. A panic in any worker is raised
+// again here, after all of them have stopped.
+func (p *Pool) run(job poolJob, limit int) {
+	p.job, p.limit = job, limit
+	p.next.Store(0)
 	if p.helpers == 0 {
-		p.pass.rows(0, b.H)
+		p.work(false)
 		return
 	}
-	p.next.Store(0)
 	p.done.Add(p.helpers)
 	for i := 0; i < p.helpers; i++ {
 		p.start <- struct{}{}
