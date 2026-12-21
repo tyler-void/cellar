@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**cellar** (formerly TermiGoCraft; the folder and `specs/` still use the old name) is a first-person voxel world rendered in the terminal: Go, one dependency (`gdamore/tcell/v2`), no engine. It is terminal-only by decision. Don't add a GPU or windowed renderer, and don't propose one as a next step.
+**cellar** (formerly TermiGoCraft; `specs/` still uses the old name) is a first-person voxel world rendered in the terminal: Go, one dependency (`gdamore/tcell/v2`), no engine. It is terminal-only by decision. Don't add a GPU or windowed renderer, and don't propose one as a next step.
 
 ## Commands
 
