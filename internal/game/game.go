@@ -3,6 +3,8 @@
 package game
 
 import (
+	"runtime"
+
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/tyler-void/cellar/internal/camera"
@@ -20,6 +22,7 @@ type Game struct {
 	cam    *camera.Camera
 	body   *physics.Body
 	buf    *render.Buffer
+	pool   *render.Pool
 	sun    render.Sun
 	target world.Hit
 
@@ -53,6 +56,7 @@ func New(scr tcell.Screen, cols, rows int) *Game {
 		cam:       cam,
 		body:      body,
 		buf:       render.NewBuffer(cols, rows),
+		pool:      render.NewPool(runtime.GOMAXPROCS(0)),
 		sun:       render.DefaultSun(),
 		selected:  world.Placeable[0],
 		selSlot:   0,
@@ -74,6 +78,9 @@ func New(scr tcell.Screen, cols, rows int) *Game {
 	}
 	return g
 }
+
+// Close stops the render workers. The game must not render afterwards.
+func (g *Game) Close() { g.pool.Close() }
 
 func surfaceTop(w *world.World, x, z int) int {
 	for y := w.SY - 1; y >= 0; y-- {

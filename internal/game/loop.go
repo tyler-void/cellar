@@ -37,6 +37,7 @@ func (g *Game) Run() {
 
 	ticker := time.NewTicker(time.Second / frameRate)
 	defer ticker.Stop()
+	defer g.Close()
 
 	g.recomputeTarget()
 	g.render()
@@ -70,7 +71,7 @@ func (g *Game) handle(ev tcell.Event, intent *physics.Intent) bool {
 	case *tcell.EventResize:
 		g.scr.Sync()
 		cols, rows := g.scr.Size()
-		g.buf.Resize(cols, rows)
+		g.resize(cols, rows)
 	case *tcell.EventKey:
 		act, payload := input.Map(e)
 		return g.apply(act, payload, intent)
@@ -78,11 +79,16 @@ func (g *Game) handle(ev tcell.Event, intent *physics.Intent) bool {
 	return false
 }
 
+// resize sizes the frame to cols×rows terminal cells.
+func (g *Game) resize(cols, rows int) {
+	g.buf.Resize(cols, rows)
+}
+
 // render runs the full pass order into the shared buffer, presents it, then
 // draws the HUD on top.
 func (g *Game) render() {
 	g.buf.Clear(render.Sky)
-	render.RenderWorld(g.buf, g.world, g.cam, g.sun, g.lit)
+	g.pool.RenderWorld(g.buf, g.world, g.cam, g.sun, g.lit)
 	for i := range g.entities {
 		render.RenderMesh(g.buf, g.entities[i].Mesh, g.entities[i].Pos, g.entities[i].Color, g.cam, g.sun, g.lit)
 	}
