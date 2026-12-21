@@ -22,3 +22,6 @@ gctrace.log
 
 # asciinema recording (source for docs/demo.gif)
 *.cast
+
+# README media takes (scripts/demo-take.sh, scripts/readme-media.sh)
+/media-src

@@ -41,6 +41,14 @@ Import graph (no cycles): `geom` is the leaf; `world`, `camera` and `entity` imp
 
 - **Zero heap allocations per steady-state frame.** Math uses value types (`geom.Vec3`, `RGB`), `Cast` returns a value, AO works in ints and the buffers are preallocated. No closures, interfaces, slices or `fmt` in `RenderWorld`, `lightAt`, `Present` or `physics.Step`. Budget: the README measures about 1.9 ms for a lit 240×80 frame, against 33 ms per tick.
 - Test the game end to end with `tcell.NewSimulationScreen` (see `newSimGame` in `internal/game/game_test.go`), not a real terminal.
+- Anything drawn straight onto the tcell screen after `Present` (the HUD) must call `Buffer.Touch` for each cell it draws. Otherwise `Present` skips that cell the next frame and the old text stays on screen.
+
+## README demo video
+
+`scripts/demo-take.sh shots|record` runs the game alone in kitty, fullscreen in a headless Wayfire, while `scripts/demo-drive.py` sends the keys in `scripts/demo-path.txt` over kitty's remote-control socket. `shots` saves the path's `shot` screenshots; `record` captures `media-src/raw.mkv` with wf-recorder. Then run `scripts/readme-media.sh check|sheet|still|video`. `media-src/` is ignored. The mp4 goes into the README as a GitHub attachment that the owner uploads in the web editor. It is never committed.
+- Geometry: a 1920×1072 output, with JetBrains Mono at 10 pt and `cell_height -2px`, gives 8×16 cells (240×67), so each pixel is square. Other font settings stretch the picture.
+- The world is deterministic, so a path replays the same way every time. Change the path, run `shots`, read the screenshots, then record. Arrow keys go at exactly 30 Hz (one turn per tick); movement keys go at 45 Hz (no tick without one).
+- `check` reads the 30 Hz cadence in the 60 fps take: changes should be 2 frames apart. A lone 4 inside a pan means a missed or doubled turn.
 
 ## Spec Kit workflow
 
