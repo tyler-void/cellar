@@ -12,11 +12,17 @@
 //	-tol N                    ansi only: skip a cell while every colour
 //	                          channel is within N of what is on screen
 //	                          (default 0, lossless)
+//	-glyph auto|half|octant   pixels per cell: half-blocks (1×2) or octants
+//	                          (2×4); auto asks the terminal and picks octants
+//	                          for kitty 0.40.0 or newer. O switches live.
+//	-scale auto|1|0.75|0.5    render scale; auto lowers it when frames run
+//	                          long and raises it when they fit again
 package main
 
 import (
 	"flag"
 	"log"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -27,14 +33,34 @@ import (
 func main() {
 	present := flag.String("present", render.PresentAuto, "auto, ansi or tcell")
 	tol := flag.Int("tol", 0, "ansi presenter colour tolerance, 0 = lossless")
+	glyphFlag := flag.String("glyph", "auto", "auto, half or octant")
+	scaleFlag := flag.String("scale", "auto", "auto, 1, 0.75 or 0.5")
 	flag.Parse()
 	switch *present {
 	case render.PresentAuto, render.PresentANSI, render.PresentTcell:
 	default:
 		log.Fatalf("-present must be auto, ansi or tcell, not %q", *present)
 	}
+	scale := map[string]float64{"auto": 0, "1": 1, "0.75": 0.75, "0.5": 0.5}
+	sc, ok := scale[*scaleFlag]
+	if !ok {
+		log.Fatalf("-scale must be auto, 1, 0.75 or 0.5, not %q", *scaleFlag)
+	}
+	var gl render.Glyph
+	switch *glyphFlag {
+	case "half":
+		gl = render.Half
+	case "octant":
+		gl = render.Octants
+	case "auto":
+	default:
+		log.Fatalf("-glyph must be auto, half or octant, not %q", *glyphFlag)
+	}
 
-	scr, guard, err := newScreen()
+	scr, guard, detected, err := newScreen(*glyphFlag == "auto")
+	if *glyphFlag == "auto" {
+		gl = detected
+	}
 	if err != nil {
 		log.Fatalf("create screen: %v", err)
 	}
@@ -53,20 +79,65 @@ func main() {
 	scr.Clear()
 
 	cols, rows := scr.Size()
-	g := game.New(scr, cols, rows, game.Options{Present: *present, Tol: *tol})
+	g := game.New(scr, cols, rows, game.Options{Present: *present, Tol: *tol, Glyph: gl, Scale: sc})
 	g.Run()
 }
 
 // newScreen opens the terminal through a GuardedTty, so the ANSI presenter
-// and tcell never write at the same time. If the tty cannot be opened that
-// way, it falls back to tcell's default screen (and the tcell presenter).
-func newScreen() (tcell.Screen, *render.GuardedTty, error) {
+// and tcell never write at the same time. With detect set it first asks the
+// terminal which glyphs to use (detectGlyph). If the tty cannot be opened
+// that way, it falls back to tcell's default screen (and the tcell
+// presenter) with half-blocks.
+func newScreen(detect bool) (tcell.Screen, *render.GuardedTty, render.Glyph, error) {
 	if tty, err := tcell.NewDevTty(); err == nil {
+		gl := render.Half
+		if detect {
+			gl = detectGlyph(tty)
+		}
 		guard := render.NewGuardedTty(tty)
 		if scr, err := tcell.NewTerminfoScreenFromTty(guard); err == nil {
-			return scr, guard, nil
+			return scr, guard, gl, nil
 		}
 	}
 	scr, err := tcell.NewScreen()
-	return scr, nil, err
+	return scr, nil, render.Half, err
+}
+
+// detectGlyph asks the terminal who it is before tcell starts reading input
+// (spec 003 D-009): it sends XTVERSION and DA1 on the tty and reads until the
+// DA1 reply is in, or 200 ms have passed. kitty 0.40.0 or newer gets octants,
+// anything else half-blocks.
+func detectGlyph(tty tcell.Tty) render.Glyph {
+	if err := tty.Start(); err != nil {
+		return render.Half
+	}
+	defer func() { _ = tty.Stop() }()
+	if _, err := tty.Write([]byte(render.TermQuery)); err != nil {
+		return render.Half
+	}
+	got := make(chan render.Glyph, 1)
+	go func() {
+		var reply []byte
+		chunk := make([]byte, 256)
+		for {
+			n, err := tty.Read(chunk)
+			reply = append(reply, chunk[:n]...)
+			if gl, _, done := render.ParseTermReply(reply); done {
+				got <- gl
+				return
+			}
+			if err != nil {
+				got <- render.Half
+				return
+			}
+		}
+	}()
+	select {
+	case gl := <-got:
+		return gl
+	case <-time.After(200 * time.Millisecond):
+		_ = tty.Drain() // wakes the blocked Read
+		<-got
+		return render.Half
+	}
 }
