@@ -1,6 +1,6 @@
 # cellar: spec 003 (true numbers, a real output path, a browser build)
 
-Status: READY for Claude Code · created 2026-12-21 · written against `875951a`, start from `9612a22` (§10) · **amended 2026-12-21 (§9: resolution, §10: new base, §11: gate G-1, §12: before P2b)**
+Status: READY for Claude Code · created 2026-12-21 · written against `875951a`, start from `9612a22` (§10) · **amended 2026-12-21 (§9: resolution, §10: new base, §11: gate G-1, §12: before P2b, §13: P2b review)**
 Roles: Tyler decides and approves gated actions · Claude Code CLI implements · Project Claude sessions research and audit
 In the repo this is `specs/003-output-path-and-web/`. Append-only: changes land as new decisions (D-xxx), never as silent edits.
 
@@ -142,3 +142,10 @@ P2a (PR #2, `05d2617`) passed the audit; merging it waits for Tyler. These three
 - **E-15** Asked from inside kitty 0.32.2 on a virtual display: `ESC P >|kitty(0.32.2) ESC \` and the DA1 reply, together in 25 ms. The same question inside tmux 3.4 in that kitty: `tmux 3.4`, with `KITTY_WINDOW_ID` still set. VERIFIED
 - **E-16** On Tyler's i7-11800H, 16 workers draw 240×134 px in 1.6 ms (README of `05d2617`). 860×360 px is 9.6 times as many pixels, so about 15 ms of raycast plus the octant fit and the output. INFERRED
 - **E-17** Audit of `05d2617`: 70 tests, race detector clean. A panic forced in a worker in a pty restored the terminal in 20 of 20 runs. After six live resizes in kitty 0.32.2, the ansi and tcell screenshots had 0 different pixels. VERIFIED
+
+## 13. Amendment 5 (2026-12-21): P2b review
+
+Tyler reviewed P2b on PR #3 (`1771f47`) and accepted it, pending G-2 by eye.
+
+- **D-012 · 2026-12-21** The render-scale controller decides on the median of the last 15 frames (half a second), not a moving average, and waits for a full window after each change; and it steps down only if the scene share is predicted to save at least 15% of the frame (`scene × (1 − r²) ≥ 0.15 × frame`), the mirror of D-011's prediction for stepping up. *Why:* the output is the same glyph grid at any scale (242, 240 and 222 KB per turning frame at 100, 75 and 50%), so when the terminal is the slow part a smaller scene saves nothing. In a real kitty at 430×90 cells of octants the rules of §12 fell to 1/2 and stayed there at about 30 ms per frame; with D-012 auto mode stayed at 100%, median 12.7 ms. One slow frame no longer moves the scale (research.md R-011).
+- **D-013 · 2026-12-21** `-glyph auto` waits up to 1 s for the terminal's reply to XTVERSION + DA1 (was 200 ms in D-009). *Why:* a reply that arrives after the limit reaches tcell as key presses: 300 ms late, "kitty(0.51.1)" opened the info line and "ghostty 1.2.0" started the game flying with octants on. Terminals answer DA1 at once, so the full second is spent only on one that is slow or does not answer.
