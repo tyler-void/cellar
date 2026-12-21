@@ -1,7 +1,9 @@
 package render
 
 import (
+	"bytes"
 	"math"
+	"sync/atomic"
 	"testing"
 
 	"github.com/tyler-void/cellar/internal/camera"
@@ -68,5 +70,62 @@ func TestPoolMatchesSerial(t *testing.T) {
 			}
 		}
 		p.Close()
+	}
+}
+
+// TestPoolPanicReachesCaller: a panic on a helper goroutine must not end the
+// process (main's deferred Fini would not run). RenderWorld re-raises it on
+// the calling goroutine as a *WorkerPanic with the value and the stack, after
+// the frame, and the pool keeps working afterwards.
+func TestPoolPanicReachesCaller(t *testing.T) {
+	w := world.New(16, 16, 16)
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			w.Set(x, y, 10, world.Stone)
+		}
+	}
+	cam := &camera.Camera{Pos: geom.Vec3{X: 8, Y: 8, Z: 1}, FOV: 1.2}
+	b := NewBuffer(40, 40) // 80 px rows: 20 bands, enough for helpers to get some
+	p := NewPool(8)
+	defer p.Close()
+
+	var helperBands atomic.Int64
+	testBandHook = func(y0 int, helper bool) {
+		if helper {
+			helperBands.Add(1)
+			panic("boom in a helper")
+		}
+	}
+	defer func() { testBandHook = nil }()
+
+	var got any
+	for i := 0; i < 50 && got == nil; i++ {
+		func() {
+			defer func() { got = recover() }()
+			p.RenderWorld(b, w, cam, DefaultSun(), true)
+		}()
+	}
+	if helperBands.Load() == 0 {
+		t.Skip("no helper claimed a band in 50 frames")
+	}
+	wp, ok := got.(*WorkerPanic)
+	if !ok {
+		t.Fatalf("RenderWorld panicked with %T %v, want *WorkerPanic", got, got)
+	}
+	if wp.Value != "boom in a helper" || !bytes.Contains(wp.Stack, []byte("testBandHook")) && !bytes.Contains(wp.Stack, []byte("TestPoolPanicReachesCaller")) {
+		t.Fatalf("panic value %v, stack:\n%s", wp.Value, wp.Stack)
+	}
+
+	testBandHook = nil
+	serial := NewBuffer(40, 40)
+	serial.Clear(Sky)
+	RenderWorld(serial, w, cam, DefaultSun(), true)
+	b.Clear(Sky)
+	p.RenderWorld(b, w, cam, DefaultSun(), true)
+	if serial.Color[serial.W*serial.H/2+serial.W/2] == Sky {
+		t.Fatal("the wall should be in view")
+	}
+	if !sameFrame(serial, b) {
+		t.Fatal("the pool should render correctly after a recovered panic")
 	}
 }
