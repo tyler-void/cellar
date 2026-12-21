@@ -20,8 +20,11 @@ vendor/
 *.log
 gctrace.log
 
-# asciinema recording (source for docs/demo.gif)
+# asciinema recordings (the README used to show a gif made from one)
 *.cast
+
+# Python bytecode from scripts/demo-drive.py
+__pycache__/
 
 # README media takes (scripts/demo-take.sh, scripts/readme-media.sh)
 /media-src

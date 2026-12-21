@@ -1,0 +1,5 @@
+# Spec Kit tooling (bash and PowerShell scripts, templates) and the Claude Code
+# skills it installs are generated, not cellar's code. Keep them out of the
+# language bar (spec 003 FR-3).
+.specify/** linguist-vendored
+.claude/** linguist-vendored
