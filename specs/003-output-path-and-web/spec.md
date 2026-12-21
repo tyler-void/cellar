@@ -1,6 +1,6 @@
 # cellar: spec 003 (true numbers, a real output path, a browser build)
 
-Status: READY for Claude Code · created 2026-12-21 · written against `875951a`, start from `9612a22` (§10) · **amended 2026-12-21 (§9: resolution, §10: new base, §11: gate G-1, §12: before P2b, §13: P2b review, §14: P3 review)**
+Status: DONE (2026-12-21, §15) · created 2026-12-21 · written against `875951a`, start from `9612a22` (§10) · **amended 2026-12-21 (§9: resolution, §10: new base, §11: gate G-1, §12: before P2b, §13: P2b review, §14: P3 review, §15: done)**
 Roles: Tyler decides and approves gated actions · Claude Code CLI implements · Project Claude sessions research and audit
 In the repo this is `specs/003-output-path-and-web/`. Append-only: changes land as new decisions (D-xxx), never as silent edits.
 
@@ -156,3 +156,9 @@ Tyler reviewed P3 on PR #5 (`4161c6b`) and asked for these before G-3.
 
 - **D-014 · 2026-12-21** The browser game really pauses whenever it is not being played: when Esc has released the keyboard, when the canvas is out of view (an iframe scrolled away) or when its tab is hidden. The page tells the game through tcell's focus event (`EnableFocus` in the js build); while unfocused the loop waits for the next event and runs no physics, no raycast and no drawing. *Why:* after Esc the page said "Paused" but the game kept drawing 30 frames a second, even scrolled out of view, using the visitor's CPU and battery for nothing, and the world went on moving behind the overlay.
 - **D-015 · 2026-12-21** In the browser, W A S D, C, Space and the arrow keys are held keys: the page tracks keydown and keyup and sends every held key at 30 Hz, several at once; other keys fire once per press and ignore key repeat; blur clears them all. The terminal version stays as it is. *Why:* a browser knows when a key is released, which a terminal does not, so the browser version can walk and turn at the same time and stop the moment a key is let go, instead of following the keyboard's auto-repeat.
+
+## 15. Amendment 7 (2026-12-21): done
+
+P3 passed G-3, and the browser build is live at https://tyler-void.github.io/cellar/ and on the portfolio at https://tyler-void.dev/work/cellar. The audit of `b9c2d13` found one visible regression (seams at block edges at odd cell sizes, now fixed) and asked for these last changes. Spec 003 is done; spec 004 comes next.
+
+- **D-016 · 2026-12-21** The game starts at yaw 4.8 (`game.FirstViewYaw`), in both the terminal and the browser builds; `game.Options.StartYaw` defaults to 0 and `-yaw` overrides it. *Why:* at yaw 0 the first view is the shaded side of a pine that fills the middle of the picture; at 4.8 it is sunlit trees and the sand basin. The default stays 0 so the tests, the "from spawn" benchmarks and their README numbers do not change, and `scripts/demo-take.sh` passes `-yaw 0` so the README demo path replays as recorded.

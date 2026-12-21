@@ -9,6 +9,8 @@ A first-person voxel world you can walk, build and dig in, drawn in the terminal
 ![Go](https://img.shields.io/badge/Go-1.24%2B-00ADD8?logo=go&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+**[Play it in your browser](https://tyler-void.github.io/cellar/)**: the same Go program, compiled to WebAssembly.
+
 </div>
 
 <p align="center">
