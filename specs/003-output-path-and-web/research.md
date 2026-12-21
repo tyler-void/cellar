@@ -40,7 +40,7 @@ A first version of `TestPoolMatchesSerial` used an open scene whose top rows wer
 
 ### R-005 · Flags not in the spec
 
-`-present auto|ansi|tcell` picks the presenter (default auto: ansi when the screen has a tty). It is there so the two can be compared by eye for AC-8, and as a way out if a terminal misbehaves. `-tol N` is FR-10's.
+`-present auto|ansi|tcell` picks the presenter. Auto uses ansi only on a tty whose terminal tcell reports as true colour (`Colors() >= 1<<24`): the encoder always sends 24-bit SGR, and on a 256-colour terminal tcell maps colours down (Tyler's review of cca7caa; `TestAuto256Colour`). It is there so the two can be compared by eye for AC-8, and as a way out if a terminal misbehaves. `-tol N` is FR-10's.
 
 ### R-006 · The allocation gate and string building
 
@@ -53,3 +53,9 @@ With the tcell presenter an idle frame allocates once and writes 28 bytes: `Show
 ### R-008 · Checks in a real pty
 
 The built binary was run in a Python pty at 120×40 with `TERM=xterm-kitty`, resized to 100×30 with SIGWINCH, turned with arrow keys, left idle for a second and quit with Esc, in both presenter modes. Both exited 0, entered and left the alternate screen, and printed no panic. The ANSI mode wrote 0 bytes in the idle second (tcell mode: 840), redrew fully after the resize, and sent the HUD as `38;5;11`, `38;5;15` and `49`. This is not AC-8: nobody looked at the picture in a real terminal.
+
+### R-009 · Review of cca7caa (Tyler)
+
+- Auto mode picked the encoder on any tty, so a 256-colour terminal got 24-bit SGR. Fixed as in R-005.
+- A panic on a pool helper ended the process without main's deferred `Fini` (3 of 4 pty runs stayed in the alternate screen). Helpers now recover, keep the first value and its stack, and `Pool.RenderWorld` panics with `*WorkerPanic` on the calling goroutine after the frame's `WaitGroup`, so `Fini` runs. `TestPoolPanicReachesCaller` makes helpers panic through a test-only band hook; it crashes the test binary if the recover is removed. `TestFrameAllocs` still reads 0.
+- Two mutations survived the tests: `GuardedTty.Write` not dropping while muted, and `begin()` keeping the known colours on a full redraw. `TestGuardedTtyMute` and `TestANSIInvalidateResendsColours` now fail for each. The second needed frames that start in the state the last one ended in; a frame whose first cell needs new colours anyway hides the bug.
