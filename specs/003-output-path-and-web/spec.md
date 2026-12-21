@@ -1,6 +1,6 @@
 # cellar: spec 003 (true numbers, a real output path, a browser build)
 
-Status: READY for Claude Code · created 2026-12-21 · written against `875951a`, start from `9612a22` (§10) · **amended 2026-12-21 (§9: resolution, §10: new base, §11: gate G-1, §12: before P2b, §13: P2b review)**
+Status: READY for Claude Code · created 2026-12-21 · written against `875951a`, start from `9612a22` (§10) · **amended 2026-12-21 (§9: resolution, §10: new base, §11: gate G-1, §12: before P2b, §13: P2b review, §14: P3 review)**
 Roles: Tyler decides and approves gated actions · Claude Code CLI implements · Project Claude sessions research and audit
 In the repo this is `specs/003-output-path-and-web/`. Append-only: changes land as new decisions (D-xxx), never as silent edits.
 
@@ -149,3 +149,10 @@ Tyler reviewed P2b on PR #3 (`1771f47`) and accepted it, pending G-2 by eye.
 
 - **D-012 · 2026-12-21** The render-scale controller decides on the median of the last 15 frames (half a second), not a moving average, and waits for a full window after each change; and it steps down only if the scene share is predicted to save at least 15% of the frame (`scene × (1 − r²) ≥ 0.15 × frame`), the mirror of D-011's prediction for stepping up. *Why:* the output is the same glyph grid at any scale (242, 240 and 222 KB per turning frame at 100, 75 and 50%), so when the terminal is the slow part a smaller scene saves nothing. In a real kitty at 430×90 cells of octants the rules of §12 fell to 1/2 and stayed there at about 30 ms per frame; with D-012 auto mode stayed at 100%, median 12.7 ms. One slow frame no longer moves the scale (research.md R-011).
 - **D-013 · 2026-12-21** `-glyph auto` waits up to 1 s for the terminal's reply to XTVERSION + DA1 (was 200 ms in D-009). *Why:* a reply that arrives after the limit reaches tcell as key presses: 300 ms late, "kitty(0.51.1)" opened the info line and "ghostty 1.2.0" started the game flying with octants on. Terminals answer DA1 at once, so the full second is spent only on one that is slow or does not answer.
+
+## 14. Amendment 6 (2026-12-21): P3 review
+
+Tyler reviewed P3 on PR #5 (`4161c6b`) and asked for these before G-3.
+
+- **D-014 · 2026-12-21** The browser game really pauses whenever it is not being played: when Esc has released the keyboard, when the canvas is out of view (an iframe scrolled away) or when its tab is hidden. The page tells the game through tcell's focus event (`EnableFocus` in the js build); while unfocused the loop waits for the next event and runs no physics, no raycast and no drawing. *Why:* after Esc the page said "Paused" but the game kept drawing 30 frames a second, even scrolled out of view, using the visitor's CPU and battery for nothing, and the world went on moving behind the overlay.
+- **D-015 · 2026-12-21** In the browser, W A S D, C, Space and the arrow keys are held keys: the page tracks keydown and keyup and sends every held key at 30 Hz, several at once; other keys fire once per press and ignore key repeat; blur clears them all. The terminal version stays as it is. *Why:* a browser knows when a key is released, which a terminal does not, so the browser version can walk and turn at the same time and stop the moment a key is let go, instead of following the keyboard's auto-repeat.
