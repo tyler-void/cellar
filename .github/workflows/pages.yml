@@ -41,7 +41,9 @@ jobs:
       - name: Add the demo video, if released
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download demo-video --pattern cellar.mp4 --dir web/dist || echo "no demo-video release: touch devices get the README link"
+        run: |
+          gh release download demo-video --pattern cellar.mp4 --dir web/dist \
+            || echo "No demo-video release, so touch devices get the README link."
 
       - uses: actions/upload-pages-artifact@v3
         with:
