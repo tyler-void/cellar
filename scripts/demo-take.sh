@@ -62,12 +62,13 @@ sleep 0.5
 wlr-randr --output HEADLESS-1 --custom-mode 1920x1072@60Hz
 
 # kitty with the user's config (font, colours the HUD inherits), minus what would show in a take.
+# -yaw 0: the demo path was written for the original first view, facing +Z.
 # The game waits for Enter, which the path's first step sends.
 rm -f "$SRC/kitty.sock"
 kitty -o allow_remote_control=socket-only --listen-on "unix:$SRC/kitty.sock" \
     -o window_padding_width=0 -o remember_window_size=no -o cursor_trail=0 \
     -o font_size="${FONT_SIZE:-10}" -o "modify_font=cell_height ${CELL_HEIGHT:--2px}" \
-    --start-as=fullscreen sh -c "printf '\033[?25l'; read _; exec '$SRC/cellar'" \
+    --start-as=fullscreen sh -c "printf '\033[?25l'; read _; exec '$SRC/cellar' -yaw 0" \
     >"$SRC/kitty.log" 2>&1 &
 pids+=($!)
 for _ in $(seq 50); do [[ -S $SRC/kitty.sock ]] && break; sleep 0.1; done

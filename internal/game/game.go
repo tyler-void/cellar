@@ -41,9 +41,10 @@ type Game struct {
 	showInfo  bool
 	// paused: the game has lost focus (tcell.EventFocus, sent by the browser
 	// page). While paused the loop waits for events and draws nothing (D-014).
-	paused  bool
-	onGlyph func(render.Glyph)
-	frames  int // frames rendered, for tests
+	paused     bool
+	onGlyph    func(render.Glyph)
+	fixedGlyph bool
+	frames     int // frames rendered, for tests
 
 	// Times of the last frame, in ms: the whole render() (D-010) and the
 	// scene share (raycast, meshes, selection), for the scaler and the HUD.
@@ -60,7 +61,18 @@ type Options struct {
 	// OnGlyph, if set, hears every glyph mode in effect, the first included
 	// (the browser page sizes its cells by it).
 	OnGlyph func(render.Glyph)
+	// FixedGlyph ignores the O key: the glyph mode stays as Glyph.
+	FixedGlyph bool
+	// StartYaw is where the player first looks, in radians (0 faces +Z).
+	// The default 0 keeps the tests, the "from spawn" benchmarks and the
+	// README demo path as they are; main passes FirstViewYaw.
+	StartYaw float64
 }
+
+// FirstViewYaw is the view a player gets on starting the game (spec 003
+// D-016): sunlit trees and the sand basin, instead of the shaded side of the
+// pine that fills the middle of the picture at yaw 0.
+const FirstViewYaw = 4.8
 
 // New builds a game with a freshly generated world sized to the terminal. The
 // player spawns above the surface in walking mode under a fixed sun.
@@ -73,7 +85,7 @@ func New(scr tcell.Screen, cols, rows int, opt Options) *Game {
 		Y: float64(spawnY),
 		Z: float64(w.SZ)/2 + 0.5,
 	})
-	cam := &camera.Camera{Pos: body.Eye(), Yaw: 0, Pitch: -0.2, FOV: 1.3}
+	cam := &camera.Camera{Pos: body.Eye(), Yaw: opt.StartYaw, Pitch: -0.2, FOV: 1.3}
 
 	g := &Game{
 		scr:       scr,
@@ -105,6 +117,7 @@ func New(scr tcell.Screen, cols, rows int, opt Options) *Game {
 		},
 	}
 	g.onGlyph = opt.OnGlyph
+	g.fixedGlyph = opt.FixedGlyph
 	g.buf.SetGlyph(opt.Glyph)
 	g.updateAspect()
 	if g.onGlyph != nil {
@@ -127,4 +140,32 @@ func surfaceTop(w *world.World, x, z int) int {
 		}
 	}
 	return 0
+}
+
+// Poster renders the first view a player gets, after landing, with no HUD:
+// the browser page shows it before anything loads. It is the same scene as
+// the game's first frames, drawn on a simulation screen.
+func Poster(cols, rows int, opt Options) *render.Buffer {
+	scr := tcell.NewSimulationScreen("")
+	if err := scr.Init(); err != nil {
+		panic(err)
+	}
+	defer scr.Fini()
+	scr.SetSize(cols, rows)
+	g := New(scr, cols, rows, opt)
+	defer g.Close()
+	for i := 0; i < 180; i++ { // land
+		physics.Step(g.world, g.body, physics.Intent{}, g.cam.Yaw, dt)
+	}
+	g.cam.Pos = g.body.Eye()
+	g.recomputeTarget()
+	b := g.buf
+	b.Clear(render.Sky)
+	g.pool.RenderWorld(b, g.world, g.cam, g.sun, g.lit)
+	for i := range g.entities {
+		render.RenderMesh(b, g.entities[i].Mesh, g.entities[i].Pos, g.entities[i].Color, g.cam, g.sun, g.lit)
+	}
+	render.RenderHeld(b, g.heldMesh, render.BlockColor(g.selected), g.cam, g.sun, g.lit)
+	render.RenderSelection(b, g.target, g.cam)
+	return b
 }

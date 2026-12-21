@@ -76,6 +76,9 @@ func (g *Game) apply(a input.Action, payload int, in *physics.Intent) bool {
 	case input.ToggleHelp:
 		g.showHelp = !g.showHelp
 	case input.ToggleGlyph:
+		if g.fixedGlyph {
+			break
+		}
 		if g.buf.Glyph() == render.Octants {
 			g.setGlyph(render.Half)
 		} else {

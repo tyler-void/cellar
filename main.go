@@ -17,6 +17,8 @@
 //	                          for kitty 0.40.0 or newer. O switches live.
 //	-scale auto|1|0.75|0.5    render scale; auto lowers it when frames run
 //	                          long and raises it when they fit again
+//	-yaw R                    where the player first looks, in radians
+//	                          (default 4.8, game.FirstViewYaw; 0 faces +Z)
 package main
 
 import (
@@ -32,6 +34,7 @@ func main() {
 	tol := flag.Int("tol", 0, "ansi presenter colour tolerance, 0 = lossless")
 	glyphFlag := flag.String("glyph", "auto", "auto, half or octant")
 	scaleFlag := flag.String("scale", "auto", "auto, 1, 0.75 or 0.5")
+	yaw := flag.Float64("yaw", game.FirstViewYaw, "where the player first looks, in radians (0 faces +Z)")
 	flag.Parse()
 	switch *present {
 	case render.PresentAuto, render.PresentANSI, render.PresentTcell:
@@ -77,6 +80,6 @@ func main() {
 	scr.Clear()
 
 	cols, rows := scr.Size()
-	g := game.New(scr, cols, rows, game.Options{Present: *present, Tol: *tol, Glyph: gl, Scale: sc, OnGlyph: onGlyph})
+	g := game.New(scr, cols, rows, game.Options{Present: *present, Tol: *tol, Glyph: gl, Scale: sc, OnGlyph: onGlyph, FixedGlyph: fixedGlyph, StartYaw: *yaw})
 	g.Run()
 }

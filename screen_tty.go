@@ -16,6 +16,9 @@ func setupScreen(tcell.Screen) {}
 // onGlyph: a terminal needs no news of glyph switches.
 var onGlyph func(render.Glyph)
 
+// fixedGlyph: in a terminal, O switches between half-blocks and octants.
+const fixedGlyph = false
+
 // newScreen opens the terminal through a GuardedTty, so the ANSI presenter
 // and tcell never write at the same time. With detect set it first asks the
 // terminal which glyphs to use (detectGlyph). If the tty cannot be opened

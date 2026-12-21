@@ -11,10 +11,17 @@ import (
 	"github.com/tyler-void/cellar/internal/render"
 )
 
-// init tells the page what Esc does here, and gives it the octant table
-// (character -> pattern), so the canvas can draw octants as rectangles when
-// the O key switches to them.
+// fixedGlyph: the browser build stays in half-blocks. The page runs the game
+// on one thread, where the scaler drops octants to half scale, and at half
+// scale an octant cell holds two colours split top and bottom: a half-block
+// that cost four times the rays.
+const fixedGlyph = true
+
+// init sets the help line for the browser (no O key; Esc releases the
+// keyboard) and gives the page the octant table (character -> pattern), so
+// the canvas can still draw any octant character it is sent.
 func init() {
+	render.GlyphHelp = ""
 	render.QuitHelp = "ESC releases keys"
 	masks := make(map[string]any, 256)
 	for p, r := range glyph.Octant {

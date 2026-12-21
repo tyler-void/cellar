@@ -7,6 +7,7 @@ import (
 
 	"github.com/tyler-void/cellar/internal/input"
 	"github.com/tyler-void/cellar/internal/physics"
+	"github.com/tyler-void/cellar/internal/render"
 	"github.com/tyler-void/cellar/internal/world"
 )
 
@@ -156,5 +157,45 @@ func TestHUDClearsWhenHelpHidden(t *testing.T) {
 		if r, _, _, _ := scr.GetContent(x, 1); r != '▀' {
 			t.Fatalf("stale help text %q at (%d,1) after hiding help", r, x)
 		}
+	}
+}
+
+// TestFixedGlyph: with FixedGlyph (the browser build) the O key changes
+// nothing; without it, O switches to octants.
+func TestFixedGlyph(t *testing.T) {
+	for _, fixed := range []bool{true, false} {
+		scr := tcell.NewSimulationScreen("")
+		if err := scr.Init(); err != nil {
+			t.Fatal(err)
+		}
+		scr.SetSize(40, 10)
+		g := New(scr, 40, 10, Options{FixedGlyph: fixed})
+		var in physics.Intent
+		g.apply(input.ToggleGlyph, 0, &in)
+		if got, want := g.buf.Glyph() == render.Octants, !fixed; got != want {
+			t.Errorf("FixedGlyph=%v: octants after O = %v, want %v", fixed, got, want)
+		}
+		g.Close()
+		scr.Fini()
+	}
+}
+
+// TestStartYaw: the start yaw is where the camera first looks; the default is
+// 0, which the benchmarks' "from spawn" view and the demo path rely on.
+func TestStartYaw(t *testing.T) {
+	g, scr := newSimGame(t)
+	defer scr.Fini()
+	if g.cam.Yaw != 0 {
+		t.Fatalf("default start yaw %v, want 0", g.cam.Yaw)
+	}
+	scr2 := tcell.NewSimulationScreen("")
+	if err := scr2.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer scr2.Fini()
+	g2 := New(scr2, 40, 10, Options{StartYaw: FirstViewYaw})
+	defer g2.Close()
+	if g2.cam.Yaw != FirstViewYaw {
+		t.Fatalf("start yaw %v, want %v", g2.cam.Yaw, FirstViewYaw)
 	}
 }
