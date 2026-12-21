@@ -1,7 +1,8 @@
 // Package render is the hybrid renderer: a per-pixel voxel raycaster for the
 // world plus a filled-triangle rasterizer for entities, both writing into one
 // shared color+depth framebuffer so occlusion between them is automatically
-// correct. The steady-state frame performs no heap allocation.
+// correct. RenderWorld, the lighting and RenderMesh allocate nothing in steady
+// state; Present hands changed cells to tcell, which does allocate.
 package render
 
 import (

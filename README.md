@@ -21,9 +21,11 @@ Recorded in kitty. The player jumps and places stone under their feet three time
 build a pillar, digs back down through it into a cellar and looks up the shaft. Then
 they fly out and switch the sun off and on.
 
-There is no game engine and no GPU code. A software raycaster draws every frame into
-truecolor half-block characters, and the only dependency is
+No engine, no graphics library. A software raycaster draws every frame into truecolor
+half-block characters, and the only dependency is
 [`tcell/v2`](https://github.com/gdamore/tcell) for terminal input and output.
+
+Built spec-first with Claude Code; design, measurements and review by Tyler.
 
 ## Features
 
@@ -31,7 +33,7 @@ truecolor half-block characters, and the only dependency is
 - Break and place blocks. A cursor shows which block you're aiming at, and a hotbar picks what to place.
 - Gravity and collision: you stand on the ground, slide along walls and jump. `G` switches to free flight.
 - Sunlight with hard shadows and ambient occlusion, computed every frame. `L` turns it off.
-- A frame of normal play allocates no heap memory. The render benchmarks report this.
+- The raycast and lighting allocate no heap memory per frame. The terminal output still does: see [Performance](#performance).
 
 ## How it works
 
@@ -40,9 +42,9 @@ truecolor half-block characters, and the only dependency is
 | Voxel raycaster (Amanatides & Woo DDA) | Each pixel casts one ray through the grid until it hits a solid block. The world is a flat slice of one-byte blocks, with no meshes, so the cost depends on screen size, not world size. |
 | Half-block pixels (`▀` in truecolor) | Each terminal cell holds two pixels: the foreground colour is the top one and the background colour the bottom one. That doubles the vertical resolution. |
 | Shared depth buffer | The raycast world and the rasterized triangles (the cube entity, the held block and the selection outline) write to one colour and depth buffer. Occlusion between them comes out right: the cube near spawn disappears behind a wall. |
-| Lighting | At each hit point: Lambert shading for the sun, one shadow ray toward it (the same DDA again), and voxel ambient occlusion using the 0fps `vertexAO` rule, interpolated across each face. There is no random sampling, so the image doesn't flicker. |
+| Lighting | At each hit point: Lambert shading for the sun, one shadow ray toward it (the same DDA again), and voxel ambient occlusion using the 0fps `vertexAO` rule, interpolated across each face. There is no random sampling, so the image doesn't flicker. The cube and the held block get the same sun by face direction, without shadows or AO. |
 | AABB physics | The player is a box. Collision is resolved one axis at a time against solid blocks: clamp the position, zero that axis's velocity. That gives wall sliding. Gravity and jumps run on a fixed 30 Hz step. |
-| No per-frame allocation | Preallocated framebuffers, a world with no pointers, maths on value types, and a present step that only redraws cells whose colours changed. A still view sends nothing to the terminal. |
+| Allocation-free scene | Preallocated framebuffers, a world with no pointers and maths on value types keep the raycast, lighting and meshes free of heap allocations. The present step hands tcell only the cells whose colours changed. The output after that is not allocation-free yet: tcell allocates for each cell it is given, and the HUD repaints its cells every frame, so even a still view writes to the terminal. |
 
 ## Architecture
 
@@ -66,15 +68,26 @@ without a terminal.
 
 ## Performance
 
-Benchmarks at 120×40 cells (240×80 pixels), on a 16-thread development machine:
+Each terminal cell holds two pixels, one above the other, so 120×40 cells is 120×80
+pixels, and the README video's 240×67 cells is 240×134 pixels.
 
-| Benchmark | Time | Allocations |
-|---|---|---|
-| Lit world frame (clear, raycast, shadows, AO) | about 2 ms | 0 B/op, 0 allocs/op |
-| Present (pack and flush, idle view) | about 48 µs | 0 allocs/op |
+Measured on an Intel i7-11800H laptop with Go 1.27.5. Times are the median of 10 runs
+(add `-count=10` to a command to repeat that). The raycaster runs on one thread.
 
-A tick at 30 FPS has 33 ms, so this leaves plenty of room. With nothing allocated per
-frame, the garbage collector has nothing to do during play.
+| What | Pixels | Time | Heap allocations | Bytes to the terminal | Command |
+|---|---|---|---|---|---|
+| Lit raycast, a flat wall filling the view | 120×80 | 1.9 ms | 0 | | `go test ./internal/render -bench='^BenchmarkFrame$' -benchmem -run='^$'` |
+| Lit raycast, the generated world from spawn | 120×80 | 2.9 ms | 0 | | `go test ./internal/game -bench='WorldFrame/120x80px' -benchmem -run='^$'` |
+| Lit raycast, the generated world from spawn | 240×134 | 9.6 ms | 0 | | `go test ./internal/game -bench='WorldFrame/240x134px' -benchmem -run='^$'` |
+| Whole frame, still view | 120×80 | 3.1 ms | 857 | 287 B | `go test ./internal/game -bench='RenderFull/idle' -benchmem -run='^$'` |
+| Whole frame, turning one step a frame | 120×80 | 4.4 ms | about 19,300 | about 61 KB | `go test ./internal/game -bench='RenderFull/turning' -benchmem -run='^$'` |
+
+"Whole frame" is everything the game loop does to draw: raycast, meshes, the selection
+outline, Present, the HUD and tcell's Show. It writes into a fake terminal that counts
+bytes (`internal/game/measure_test.go`), so the terminal's own drawing time isn't in
+it. All of its allocations come from Present, the HUD and tcell; the passes before
+Present allocate nothing. Every row fits in the 33 ms that a 30 FPS tick allows.
+[Spec 003](specs/003-output-path-and-web/spec.md) plans a new output path.
 
 ## Quick start
 
@@ -107,8 +120,8 @@ should work. Other terminals get the nearest palette colours.
 ## Development
 
 ```bash
-make test     # 50 tests in 7 packages, none of them need a terminal
-make bench    # render benchmarks; check that allocs/op reads 0
+make test     # all tests; none of them need a terminal
+make bench    # the benchmarks in the Performance table
 make vet      # go vet
 make fmt      # gofmt
 ```
@@ -116,8 +129,8 @@ make fmt      # gofmt
 The tests cover vector maths, DDA traversal, world edits, the camera, input mapping,
 occlusion between the raycaster and the rasterizer, physics (resting, sliding, jumping,
 hitting your head, getting unstuck, world bounds) and lighting (shadows, sun direction,
-AO, and identical output across runs). CI runs the benchmarks too, but it only prints the
-allocation counts and doesn't fail when they rise above zero.
+AO, identical output across runs) and mesh shading. CI runs the benchmarks too, but
+it only prints the numbers and doesn't fail when they rise.
 
 ## Design docs
 

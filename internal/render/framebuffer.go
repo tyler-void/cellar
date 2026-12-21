@@ -25,8 +25,10 @@ type Buffer struct {
 
 	// prev holds the colors last pushed to the screen, so Present can skip
 	// cells that did not change. tcell's SetContent allocates internally on
-	// every call, so skipping unchanged cells keeps an idle view at zero
-	// allocations and makes motion pay only for cells that actually changed.
+	// every call, so skipping unchanged cells makes motion pay only for cells
+	// that actually changed. Cells the HUD touched are repainted every frame
+	// even when still, so an idle frame is not free: see
+	// game.BenchmarkRenderFull and spec 003 F-4.
 	prev []geom.RGB
 	full bool // force a full redraw on the next Present (after resize)
 

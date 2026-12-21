@@ -48,8 +48,10 @@ func TestResizeReusesCapacity(t *testing.T) {
 	}
 }
 
-// BenchmarkClearPresent is the zero-allocation guard for the present path
-// (research R6 / contract G-2). Expect 0 allocs/op.
+// BenchmarkClearPresent times Present on a frame that never changes, on a
+// simulation screen with no HUD: every cell takes the skip branch, so it
+// reads 0 allocs/op. It does not cover changed cells, HUD cells or Show; the
+// whole frame is measured by game.BenchmarkRenderFull.
 func BenchmarkClearPresent(b *testing.B) {
 	scr := tcell.NewSimulationScreen("")
 	if err := scr.Init(); err != nil {

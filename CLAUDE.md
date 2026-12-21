@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 make build        # go build -o cellar .
 make run          # go run .  (needs a real truecolor terminal; kitty is the test terminal)
 make test         # go test ./...  (all headless)
-make bench        # go test ./internal/render/ -bench=. -benchmem -run=^$
+make bench        # go test ./internal/render/ ./internal/game/ -bench=. -benchmem -run=^$
 make vet          # go vet ./...
 make fmt          # gofmt -l -w .
 
@@ -18,7 +18,7 @@ go test ./internal/physics -run TestName -v                      # one test
 go test ./internal/render -bench=BenchmarkFrame -benchmem -run=^$  # one benchmark
 ```
 
-CI (`.github/workflows/ci.yml`) fails on unformatted files (`gofmt -l .`), then runs vet, build, test and the render benchmarks. The benchmarks only **report** `allocs/op`; nothing fails when it rises above 0. After touching any per-frame path, run `make bench` and check by eye that `BenchmarkFrame` (lit world frame) and `BenchmarkClearPresent` still show `0 allocs/op`.
+CI (`.github/workflows/ci.yml`) fails on unformatted files (`gofmt -l .`), then runs vet, build, test and the benchmarks in `render` and `game`. The benchmarks only **report**; nothing fails when a number rises (spec 003 FR-11 adds a gate). After touching any per-frame path, run `make bench` and check by eye that `BenchmarkFrame` (lit flat wall) and `BenchmarkWorldFrame` (lit generated world) still show `0 allocs/op`. `BenchmarkRenderFull` (`internal/game/measure_test.go`) runs the whole frame on a terminfo screen over a counting Tty and reports allocs/op and bytes written per frame. Today it reads 857 allocs/op idle and about 19,300 turning, all in the output path; that number should not go up.
 
 ## Architecture
 
@@ -35,11 +35,11 @@ Import graph (no cycles): `geom` is the leaf; `world`, `camera` and `entity` imp
 
 **Physics** (`internal/physics`). `Body` is an AABB with its position at the feet. Walk mode applies gravity, then resolves collision one axis at a time against `world.Solid`: clamp, then zero that velocity component, which gives wall sliding. Jumps happen only when grounded, and there is an unstick step plus a world-bounds clamp. Fly mode has no gravity and no collision.
 
-**Lighting** (`render/lighting.go`, `lightAt`). Lambert `n·L` for one fixed `DefaultSun`, gated by **one** hard shadow `Cast` (`shadowBias` offset, `shadowDist` range), times voxel AO. The AO is the 0fps `vertexAO` rule at the face's four corners, bilinearly interpolated by the hit position. It is deterministic (no sampling noise). `L` toggles back to the flat `faceFactor * distFactor` path as a performance fallback.
+**Lighting** (`render/lighting.go`, `lightAt`). Lambert `n·L` for one fixed `DefaultSun`, gated by **one** hard shadow `Cast` (`shadowBias` offset, `shadowDist` range), times voxel AO. The AO is the 0fps `vertexAO` rule at the face's four corners, bilinearly interpolated by the hit position. It is deterministic (no sampling noise). `L` toggles back to the flat `faceFactor * distFactor` path as a performance fallback. Meshes (`RenderMesh`, `meshLight` in `raster.go`) get one light value per triangle from its outward normal under the same sun, with no shadow ray and no AO; with `L` off they use `faceFactor` by axis.
 
 ## Invariants
 
-- **Zero heap allocations per steady-state frame.** Math uses value types (`geom.Vec3`, `RGB`), `Cast` returns a value, AO works in ints and the buffers are preallocated. No closures, interfaces, slices or `fmt` in `RenderWorld`, `lightAt`, `Present` or `physics.Step`. Budget: the README measures about 1.9 ms for a lit 240×80 frame, against 33 ms per tick.
+- **Zero heap allocations in the raycast, lighting, meshes and physics.** Math uses value types (`geom.Vec3`, `RGB`), `Cast` returns a value, AO works in ints and the buffers are preallocated. No closures, interfaces, slices or `fmt` in `RenderWorld`, `lightAt`, `RenderMesh` or `physics.Step`. The output path is not there yet: `Present` hands changed cells to tcell's `SetContent`, which allocates, and the HUD repaints its cells every frame, so even an idle frame allocates (spec 003 F-2, F-4; P2 fixes it). Budget: a lit 120×40-cell view is 120×80 px (`H = rows*2`), about 1.9 ms on the flat wall and 2.9 ms on the generated world, against 33 ms per tick.
 - Test the game end to end with `tcell.NewSimulationScreen` (see `newSimGame` in `internal/game/game_test.go`), not a real terminal.
 - Anything drawn straight onto the tcell screen after `Present` (the HUD) must call `Buffer.Touch` for each cell it draws. Otherwise `Present` skips that cell the next frame and the old text stays on screen.
 
