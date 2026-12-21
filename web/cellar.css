@@ -1,8 +1,9 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; background: #000; color: #e5e5e5; }
-body { display: grid; place-items: center; overflow: hidden;
+body { overflow: hidden;
   font: 15px/1.4 "Menlo", "DejaVu Sans Mono", "Courier New", monospace; }
-#stage { position: relative; }
+/* Placed by cellar.js on whole device pixels. */
+#stage { position: absolute; left: 0; top: 0; }
 #screen { display: block; image-rendering: pixelated; outline: none; }
 #screen:focus-visible { outline: 2px solid #f9e2af; outline-offset: 2px; }
 #start, #paused { position: absolute; inset: 0; border: 0; cursor: pointer;
