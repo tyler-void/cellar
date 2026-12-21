@@ -141,6 +141,48 @@ func TestANSIResizeRedrawsAll(t *testing.T) {
 	}
 }
 
+// TestANSIInvalidateResendsColours: a full redraw starts with a reset (CSI 0
+// m), so the terminal forgets its colours and bold, and the encoder must
+// forget them too. Each frame here starts in the state the previous one ended
+// in (a uniform scene: background only; a row of the same bold text), so an
+// encoder that kept its old state would send no colour at all after the reset,
+// and the strict decoder would see a glyph drawn with no colour set, or the
+// wrong bold.
+func TestANSIInvalidateResendsColours(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fill func(b *Buffer)
+	}{
+		{"uniform scene", func(b *Buffer) {
+			for i := range b.Color {
+				b.Color[i] = geom.RGB{R: 70, G: 80, B: 90}
+			}
+		}},
+		{"bold text", func(b *Buffer) {
+			for x := 0; x < b.Cols(); x++ {
+				b.SetOverlay(x, 0, text('#', palYellow, true))
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := NewBuffer(6, 1)
+			var out bytes.Buffer
+			p := newANSIPresenter(&out, 0)
+			scr := termtest.New(6, 1)
+			b.Clear(Sky)
+			tc.fill(b)
+			present(t, p, &out, scr, b)
+			p.Invalidate()
+			b.Clear(Sky)
+			tc.fill(b)
+			if n := present(t, p, &out, scr, b); n == 0 {
+				t.Fatal("Invalidate should force a full redraw")
+			}
+			screenMatches(t, scr, b, 0, "after Invalidate")
+		})
+	}
+}
+
 // TestANSITolerance checks FR-10's -tol: frames that differ from the screen by
 // at most tol per channel write nothing, the picture never drifts more than
 // tol from the current frame, and larger changes are drawn exactly.
