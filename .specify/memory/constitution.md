@@ -14,14 +14,14 @@ running in a browser terminal, not a second renderer (spec 003 D-001).
 
 ### II. No allocation on the per-frame path
 
-`RenderWorld`, `lightAt`, `RenderMesh` and `physics.Step` allocate nothing in
-steady state. The means: value types for maths (`geom.Vec3`, `RGB`), `Cast`
-returning a `Hit` value, integer AO, buffers allocated once, and no `fmt`,
-interfaces, slices or escaping closures in those paths. `Buffer.Resize` is the
-only method that allocates. The output path (Present, the HUD, tcell's Show)
-still allocates today; spec 003 P2 removes that and FR-11 turns it into a test
-that fails. Until then, claim zero allocations only for what a benchmark shows
-at 0 allocs/op.
+A whole frame allocates nothing in steady state: the raycast on the worker
+pool, lighting, meshes, the HUD and the ANSI presenter writing to the
+terminal. `TestFrameAllocs` (spec 003 FR-11) fails CI otherwise. The means:
+value types for maths (`geom.Vec3`, `RGB`), `Cast` returning a `Hit` value,
+integer AO, buffers and goroutines created once, digits written instead of
+strings built, and no `fmt` or new slices on the per-frame path. Only
+`Buffer.Resize` and a presenter's resize allocate. The fallback tcell
+presenter still allocates inside tcell, for changed cells only.
 
 ### III. One depth metric
 
@@ -47,10 +47,12 @@ measurements of the output path use a terminfo screen over a counting Tty
 
 ## Rules for drawing
 
-- Anything drawn straight onto the tcell screen after `Present` (the HUD) calls
-  `Buffer.Touch` for each cell, or `Present` skips that cell next frame and
-  stale text stays on screen. Spec 003 FR-8 replaces this with an overlay layer
-  in `Buffer`; until then the rule holds (spec 003 D-003).
+- Overlays (the HUD) are written with `Buffer.SetOverlay`, never drawn on the
+  tcell screen. A presenter resolves each cell once and sends only cells whose
+  final look changed, so stale text cannot survive (spec 003 FR-8).
+- What the ANSI encoder writes must decode to exactly the framebuffer
+  (`TestANSIPicture`, spec 003 FR-12), and the parallel world pass must equal
+  the serial one bit for bit (`TestParallelMatchesSerial`, AC-5).
 - The world is deterministic: `world.Generate` builds the same world every
   run and lighting uses no random sampling, so the README recording scripts
   replay exactly.
@@ -73,4 +75,7 @@ failed build or a failed test.
 Tyler decides and approves gated actions, and amends this document. An
 amendment bumps the version and the date below and says what changed.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+**Version**: 1.1.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+
+1.1.0: principle II covers the whole frame and the drawing rules replace
+`Buffer.Touch` with the overlay, after spec 003 P2a (FR-8 to FR-13).
