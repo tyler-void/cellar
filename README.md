@@ -25,7 +25,7 @@ No engine, no graphics library. A software raycaster draws every frame into true
 half-block characters, and the only dependency is
 [`tcell/v2`](https://github.com/gdamore/tcell) for terminal input and output.
 
-Built spec-first with Claude Code; design, measurements and review by Tyler.
+Built spec-first with Claude Code. Tyler sets the design and approves each phase; every number below comes from a benchmark in this repo.
 
 ## Features
 
@@ -42,7 +42,7 @@ Built spec-first with Claude Code; design, measurements and review by Tyler.
 | Voxel raycaster (Amanatides & Woo DDA) | Each pixel casts one ray through the grid until it hits a solid block. The world is a flat slice of one-byte blocks, with no meshes, so the cost depends on screen size, not world size. |
 | Half-block pixels (`▀` in truecolor) | Each terminal cell holds two pixels: the foreground colour is the top one and the background colour the bottom one. That doubles the vertical resolution. |
 | Shared depth buffer | The raycast world and the rasterized triangles (the cube entity, the held block and the selection outline) write to one colour and depth buffer. Occlusion between them comes out right: the cube near spawn disappears behind a wall. |
-| Lighting | At each hit point: Lambert shading for the sun, one shadow ray toward it (the same DDA again), and voxel ambient occlusion using the 0fps `vertexAO` rule, interpolated across each face. There is no random sampling, so the image doesn't flicker. The cube and the held block get the same sun by face direction, without shadows or AO. |
+| Lighting | At each hit point: ambient light that differs by face direction, Lambert shading for the sun, one shadow ray toward it (the same DDA again), and voxel ambient occlusion using the 0fps `vertexAO` rule, interpolated across each face. There is no random sampling, so the image doesn't flicker. The cube and the held block get the same sun by face direction, without shadows or AO. |
 | AABB physics | The player is a box. Collision is resolved one axis at a time against solid blocks: clamp the position, zero that axis's velocity. That gives wall sliding. Gravity and jumps run on a fixed 30 Hz step. |
 | Allocation-free scene | Preallocated framebuffers, a world with no pointers and maths on value types keep the raycast, lighting and meshes free of heap allocations. The present step hands tcell only the cells whose colours changed. The output after that is not allocation-free yet: tcell allocates for each cell it is given, and the HUD repaints its cells every frame, so even a still view writes to the terminal. |
 
@@ -77,10 +77,10 @@ Measured on an Intel i7-11800H laptop with Go 1.27.5. Times are the median of 10
 | What | Pixels | Time | Heap allocations | Bytes to the terminal | Command |
 |---|---|---|---|---|---|
 | Lit raycast, a flat wall filling the view | 120×80 | 1.9 ms | 0 | | `go test ./internal/render -bench='^BenchmarkFrame$' -benchmem -run='^$'` |
-| Lit raycast, the generated world from spawn | 120×80 | 2.9 ms | 0 | | `go test ./internal/game -bench='WorldFrame/120x80px' -benchmem -run='^$'` |
-| Lit raycast, the generated world from spawn | 240×134 | 9.6 ms | 0 | | `go test ./internal/game -bench='WorldFrame/240x134px' -benchmem -run='^$'` |
-| Whole frame, still view | 120×80 | 3.1 ms | 857 | 287 B | `go test ./internal/game -bench='RenderFull/idle' -benchmem -run='^$'` |
-| Whole frame, turning one step a frame | 120×80 | 4.4 ms | about 19,300 | about 61 KB | `go test ./internal/game -bench='RenderFull/turning' -benchmem -run='^$'` |
+| Lit raycast, the generated world from spawn | 120×80 | 2.7 ms | 0 | | `go test ./internal/game -bench='WorldFrame/120x80px' -benchmem -run='^$'` |
+| Lit raycast, the generated world from spawn | 240×134 | 9.3 ms | 0 | | `go test ./internal/game -bench='WorldFrame/240x134px' -benchmem -run='^$'` |
+| Whole frame, still view | 120×80 | 3.0 ms | 857 | 287 B | `go test ./internal/game -bench='RenderFull/idle' -benchmem -run='^$'` |
+| Whole frame, turning one step a frame | 120×80 | 4.3 ms | about 19,300 | about 61 KB | `go test ./internal/game -bench='RenderFull/turning' -benchmem -run='^$'` |
 
 "Whole frame" is everything the game loop does to draw: raycast, meshes, the selection
 outline, Present, the HUD and tcell's Show. It writes into a fake terminal that counts

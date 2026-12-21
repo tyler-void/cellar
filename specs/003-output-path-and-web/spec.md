@@ -1,6 +1,6 @@
 # cellar: spec 003 (true numbers, a real output path, a browser build)
 
-Status: READY for Claude Code · created 2026-12-21 · written against `875951a`, start from `9612a22` (§10) · **amended 2026-12-21 (§9: resolution, §10: new base)**
+Status: READY for Claude Code · created 2026-12-21 · written against `875951a`, start from `9612a22` (§10) · **amended 2026-12-21 (§9: resolution, §10: new base, §11: gate G-1)**
 Roles: Tyler decides and approves gated actions · Claude Code CLI implements · Project Claude sessions research and audit
 In the repo this is `specs/003-output-path-and-web/`. Append-only: changes land as new decisions (D-xxx), never as silent edits.
 
@@ -122,3 +122,10 @@ Two commits landed after this spec was written: `6360ea2` and `9612a22`, a plain
 - **FR-2, half done.** "Hand-written", "hand-rolled" and "from scratch" are gone. The line that says cellar was built spec-first with Claude Code is still missing.
 - **FR-1, still open.** The badge is gone and the README now says that CI does not fail on allocations. These sentences are still wrong: "120×40 cells (240×80 pixels)", "A frame of normal play allocates no heap memory", "With nothing allocated per frame, the garbage collector has nothing to do", "A still view sends nothing to the terminal", and the 0 allocs/op for `Present` (see E-2, E-4).
 - **FR-3 to FR-7** are untouched.
+
+## 11. Amendment 3 (2026-12-21): gate G-1
+
+Tyler read the P1 README on PR #1 and approved G-1 with two changes, made on the same PR before it merges. FR-7 is applied: Tyler had Claude Code run the proposed `gh repo edit` (About text and ten topics; the website stays empty until G-3).
+
+- **D-007 · 2026-12-21** The README credit line reads: "Built spec-first with Claude Code. Tyler sets the design and approves each phase; every number below comes from a benchmark in this repo." It replaces FR-2's "design, measurements and review by Tyler". *Why:* it says what Tyler does and points at what a reader can check.
+- **D-008 · 2026-12-21** Ambient light is scaled by face axis, X 1.3, Z 0.85, top and bottom 1.0, through one helper (`ambientScale`) used by both `lightAt` and `meshLight`. *Why:* every face turned away from the sun got the same ambient light, so a cube seen from its shaded side was still one blob (F-7). `TestShadedSideFacesDiffer` checks that the -X and -Z faces differ and that world and meshes agree.
