@@ -22,10 +22,20 @@ build a pillar, digs back down through it into a cellar and looks up the shaft. 
 they fly out and switch the sun off and on.
 
 No engine, no graphics library. A software raycaster draws every frame into truecolor
-half-block characters, and the only dependency is
+text: half-block characters, or Unicode 16 octants (2×4 pixels per cell) where the
+terminal draws them. The only dependency is
 [`tcell/v2`](https://github.com/gdamore/tcell) for terminal input and output.
 
 Built spec-first with Claude Code. Tyler sets the design and approves each phase; every number below comes from a benchmark in this repo.
+
+## How sharp can it go
+
+The same view at 430×90 cells (a full-screen kitty at 3440×1440), the same detail
+magnified 2×:
+
+| Half-blocks: 430×180 pixels | Octants: 860×360 pixels |
+|---|---|
+| ![Half-block detail: grass, a pine's shadow and sand, edges stepping in tall pixels](docs/sharp-half.png) | ![Octant detail of the same view: the same edges stepping at half the width and height](docs/sharp-octant.png) |
 
 ## Features
 
@@ -33,6 +43,8 @@ Built spec-first with Claude Code. Tyler sets the design and approves each phase
 - Break and place blocks. A cursor shows which block you're aiming at, and a hotbar picks what to place.
 - Gravity and collision: you stand on the ground, slide along walls and jump. `G` switches to free flight.
 - Sunlight with hard shadows and ambient occlusion, computed every frame. `L` turns it off.
+- Octants: 2×4 pixels per cell instead of 1×2, four times the pixels, still text. Used by default in kitty 0.40.0 or newer, which cellar asks the terminal about; `O` switches live.
+- Follows the window: blocks stay square whatever the font, and when frames run long the scene renders at 3/4 or 1/2 size and scales up, then goes back to full size when it fits again.
 - With cellar's own encoder (the default on a true-colour terminal), a frame allocates no heap memory, terminal output included, and a test fails if one does; a still view writes nothing to the terminal. Through tcell (the fallback), changed cells still allocate inside tcell and each frame writes a few bytes.
 
 ## How it works
@@ -40,7 +52,8 @@ Built spec-first with Claude Code. Tyler sets the design and approves each phase
 | Technique | What it does |
 |---|---|
 | Voxel raycaster (Amanatides & Woo DDA) | Each pixel casts one ray through the grid until it hits a solid block. The world is a flat slice of one-byte blocks, with no meshes, so the cost depends on screen size, not world size. |
-| Half-block pixels (`▀` in truecolor) | Each terminal cell holds two pixels: the foreground colour is the top one and the background colour the bottom one. That doubles the vertical resolution. |
+| Half-blocks and octants | A half-block cell (`▀`) holds two pixels: the foreground colour is the top one, the background colour the bottom one. An octant cell holds 2×4 pixels in a pattern of two colours: the cell's 8 pixels are split around the two most different ones and each group becomes its average. Flat block faces make most cells two colours already, so the fit is usually exact. The 256 patterns come from Unicode 16's names, and a test checks every one. |
+| Square pixels, render scale | The cell's size in pixels comes from the terminal, so the view is widened or narrowed to keep blocks square. When a frame runs long, the scene renders at 3/4 or 1/2 size and is scaled up; the median of the last 15 frames decides, a step up waits until the larger size is predicted to fit, and a slow terminal does not lower the scale, because a smaller scene would not make the output smaller. |
 | Shared depth buffer | The raycast world and the rasterized triangles (the cube entity, the held block and the selection outline) write to one colour and depth buffer. Occlusion between them comes out right: the cube near spawn disappears behind a wall. |
 | Lighting | At each hit point: ambient light that differs by face direction, Lambert shading for the sun, one shadow ray toward it (the same DDA again), and voxel ambient occlusion using the 0fps `vertexAO` rule, interpolated across each face. There is no random sampling, so the image doesn't flicker. The cube and the held block get the same sun by face direction, without shadows or AO. |
 | AABB physics | The player is a box. Collision is resolved one axis at a time against solid blocks: clamp the position, zero that axis's velocity. That gives wall sliding. Gravity and jumps run on a fixed 30 Hz step. |
@@ -53,6 +66,7 @@ Built spec-first with Claude Code. Tyler sets the design and approves each phase
 main.go            terminal setup and restore on exit
 internal/
 ├── geom/          Vec3, RGB, Triangle (value types)
+├── glyph/         the 256 octant patterns and their characters (generated)
 ├── world/         block grid, terrain, DDA Cast, break and place
 ├── camera/        first-person camera, basis vectors, per-pixel rays
 ├── physics/       AABB body, gravity, per-axis collision, jump, fly
@@ -71,8 +85,10 @@ without a terminal.
 
 ## Performance
 
-Each terminal cell holds two pixels, one above the other, so 120×40 cells is 120×80
-pixels, and the README video's 240×67 cells is 240×134 pixels.
+A half-block cell holds 1×2 pixels and an octant cell 2×4, so 120×40 cells is 120×80
+pixels in half-blocks, and a full-screen kitty on a 3440×1440 display (430×90 cells of
+8×16 px) is 860×360 pixels in octants. The README video's 240×67 cells is 240×134
+half-block pixels.
 
 Measured on an Intel i7-11800H laptop (8 cores, 16 threads) with Go 1.27.5. Times are
 the median of 10 runs (add `-count=10` to a command to repeat that); other programs
@@ -110,7 +126,9 @@ You need Go 1.24 or newer and a truecolor terminal. It is tested in
 should work. Other terminals get the nearest palette colours. The HUD uses your
 terminal theme's colours.
 
-Two flags: `-present ansi|tcell` picks the output path (default: cellar's own encoder
+Flags: `-glyph auto|half|octant` (default: ask the terminal; octants for kitty 0.40.0 or
+newer), `-scale auto|1|0.75|0.5` (default: lower the render scale when frames run long),
+`-present ansi|tcell` picks the output path (default: cellar's own encoder
 on a true-colour terminal, tcell otherwise, which also handles 256-colour terminals), and `-tol N` lets the encoder skip a cell while
 every colour channel is within N of what the terminal shows (default 0, lossless).
 
@@ -128,6 +146,8 @@ every colour channel is within N of what the terminal shows (default 0, lossless
 | `G` | switch between walking and flying |
 | `L` | lighting on or off |
 | `H` / `?` | help on or off |
+| `O` | half-blocks or octants |
+| `I` | info line: cells, glyph, pixels, scale, ms per frame |
 | `Esc` / `Ctrl+C` | quit |
 
 ## Development

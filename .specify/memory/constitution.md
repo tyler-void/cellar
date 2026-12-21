@@ -7,16 +7,17 @@ Constitution Check tests a feature against them.
 
 ### I. Characters in a terminal
 
-cellar draws text characters into a terminal: half-blocks today, octants once
-spec 003 FR-18 lands. There is no GPU renderer, no windowed renderer and no
-bitmap mode (spec 003 D-005). The browser build is the same tcell program
+cellar draws text characters into a terminal: half-blocks, or Unicode 16
+octants where the terminal draws them (spec 003 FR-18, D-004). There is no
+GPU renderer, no windowed renderer and no bitmap mode (spec 003 D-005). The browser build is the same tcell program
 running in a browser terminal, not a second renderer (spec 003 D-001).
 
 ### II. No allocation on the per-frame path
 
-A whole frame allocates nothing in steady state: the raycast on the worker
-pool, lighting, meshes, the HUD and the ANSI presenter writing to the
-terminal. `TestFrameAllocs` (spec 003 FR-11) fails CI otherwise. The means:
+A whole frame allocates nothing in steady state, in either glyph mode and at
+any render scale, changing scale included: the raycast on the worker pool,
+lighting, meshes, the HUD, compose with the octant fit, and the ANSI
+presenter writing to the terminal. `TestFrameAllocs` (spec 003 FR-11) fails CI otherwise. The means:
 value types for maths (`geom.Vec3`, `RGB`), `Cast` returning a `Hit` value,
 integer AO, buffers and goroutines created once, digits written instead of
 strings built, and no `fmt` or new slices on the per-frame path. Only
@@ -75,7 +76,9 @@ failed build or a failed test.
 Tyler decides and approves gated actions, and amends this document. An
 amendment bumps the version and the date below and says what changed.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+**Version**: 1.2.0 | **Ratified**: 2026-12-21 | **Last Amended**: 2026-12-21
+
+1.2.0: octants and render scale (spec 003 P2b) in principles I and II.
 
 1.1.0: principle II covers the whole frame and the drawing rules replace
 `Buffer.Touch` with the overlay, after spec 003 P2a (FR-8 to FR-13).
