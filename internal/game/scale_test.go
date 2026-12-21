@@ -86,23 +86,39 @@ func TestScaleGoesDownWhenSlow(t *testing.T) {
 	}
 }
 
-// TestScaleRecoversFromHiccup: one frame of 150 ms (a slow write, say) may
-// push the scale down, but once frames are fast again it comes back to full
-// size and stays there.
+// TestScaleRecoversFromHiccup: a single slow frame, in the scene or in the
+// write, moves nothing; a burst of slow scene frames (1.5 s of 45 ms, the
+// machine busy elsewhere) pushes the scale down, and once frames are fast
+// again it comes back to full size and stays there. 21 ms at full size: 12
+// ms of scene, 9 ms of rest, 15.75 ms at 3/4, so a rule of "go up when under
+// 14 ms" would stay at 3/4 for good; D-011's prediction (21 ms) brings it back.
 func TestScaleRecoversFromHiccup(t *testing.T) {
-	// 21 ms at full size: 12 ms of scene, 9 ms of rest. At 3/4 that is
-	// 15.75 ms, so a rule of "go up when under 14 ms" would stay at 3/4 for
-	// good; D-011's prediction (21 ms) brings it back.
-	s := newScaler(0)
 	normal := sceneCost(12, 9)
-	hiccup := func(sc float64, f int) (float64, float64) {
+	spike := func(sc float64, f int) (float64, float64) {
 		total, ray := normal(sc, f)
 		if f == 100 {
-			total += 134
+			return total + 134, ray + 134
 		}
 		return total, ray
 	}
-	cs := drive(&s, 40, hiccup)
+	s := newScaler(0)
+	if cs := drive(&s, 20, spike); len(cs) != 0 {
+		t.Fatalf("one slow frame should not change the scale, got %v", cs)
+	}
+
+	burst := func(extra float64) cost {
+		return func(sc float64, f int) (float64, float64) {
+			total, ray := normal(sc, f)
+			if f >= 100 && f < 145 {
+				e := extra * sc * sc
+				return total + e, ray + e
+			}
+			return total, ray
+		}
+	}
+	// The scene costs 28 ms instead of 12 for 1.5 s: 3/4 is enough.
+	s = newScaler(0)
+	cs := drive(&s, 40, burst(16))
 	if s.Scale() != 1 {
 		t.Fatalf("scale should be back at full size, is %v after %v", s.Scale(), cs)
 	}
@@ -110,6 +126,39 @@ func TestScaleRecoversFromHiccup(t *testing.T) {
 		t.Fatalf("want one step down and one back up, got %v", cs)
 	}
 	noFlap(t, cs)
+
+	// 36 ms instead of 12: down to 1/2 during the burst, then back up.
+	s = newScaler(0)
+	cs = drive(&s, 40, burst(24))
+	if s.Scale() != 1 {
+		t.Fatalf("heavy burst: scale should be back at full size, is %v after %v", s.Scale(), cs)
+	}
+	noFlap(t, cs)
+}
+
+// TestScaleIgnoresSlowTerminal: when the frame is slow because writing to
+// the terminal is slow, a smaller scene would not help (the output is the
+// same glyph grid), so the scale stays at full size: a slow write, steady or
+// as a single hiccup.
+func TestScaleIgnoresSlowTerminal(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		cost cost
+	}{
+		{"steady 30 ms write", sceneCost(6, 30)},
+		{"one 150 ms write", func(sc float64, f int) (float64, float64) {
+			total, ray := sceneCost(12, 9)(sc, f)
+			if f == 100 {
+				total += 134
+			}
+			return total, ray
+		}},
+	} {
+		s := newScaler(0)
+		if cs := drive(&s, 30, c.cost); len(cs) != 0 {
+			t.Fatalf("%s: the scale should stay at full size, got %v", c.name, cs)
+		}
+	}
 }
 
 // TestScaleDoesNotFlap is AC-12 with noisy frame times around the
@@ -140,13 +189,19 @@ func TestScaleDoesNotFlap(t *testing.T) {
 // may go up once, comes down again no sooner than 5 s later, and then stays
 // down for at least the 30 s backoff.
 func TestScaleWrongPrediction(t *testing.T) {
+	// Full size costs 28 ms (17 scene + 11 rest), so stepping down helps. At
+	// 3/4 the rest has shrunk to 3.5 ms, so the step up is predicted at 20.5
+	// ms, under 22, but really costs 28 again.
 	wrong := func(sc float64, _ int) (float64, float64) {
-		ray := 8 * sc * sc
-		rest := 20 * sc * sc
-		return ray + rest, ray // 28 ms at full size, 15.75 at 3/4
+		ray := 17 * sc * sc
+		rest := 11 * sc * sc * sc * sc
+		return ray + rest, ray
 	}
 	s := newScaler(0)
 	cs := drive(&s, 120, wrong)
+	if len(cs) < 3 {
+		t.Fatalf("the scenario should step down, try up and fall back: %v", cs)
+	}
 	noFlap(t, cs)
 	atMostOnePer5s(t, cs, 0)
 	ups := 0
@@ -169,5 +224,18 @@ func TestScaleFixed(t *testing.T) {
 		if cs := drive(&s, 10, sceneCost(60, 30)); len(cs) != 0 || s.Scale() != want {
 			t.Fatalf("fixed %v: scale %v, changes %v", want, s.Scale(), cs)
 		}
+	}
+}
+
+// TestScaleObserveAllocs: the scaler runs every frame, so it must not
+// allocate (the median sorts a copy on the stack).
+func TestScaleObserveAllocs(t *testing.T) {
+	s := newScaler(0)
+	now := 0.0
+	if n := testing.AllocsPerRun(200, func() {
+		now += 1.0 / 30
+		s.Observe(now, 20+float64(int(now*30)%7), 12)
+	}); n != 0 {
+		t.Fatalf("Observe: %v allocations per frame, want 0", n)
 	}
 }

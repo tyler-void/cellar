@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"io"
 	"runtime"
 	"sync"
@@ -109,12 +110,33 @@ func newTermGame(tb testing.TB, term, colorterm string, cols, rows int, opt Opti
 }
 
 // BenchmarkRenderFull measures one whole frame, g.render(), as the game loop
-// runs it: clear, raycast, meshes, selection, HUD and the presenter, into a
-// terminal. "idle" is a still view; "turning" turns right one step a frame,
-// as holding an arrow key does. It reports heap allocations and the bytes
-// written to the terminal per frame, for each presenter (spec 003 FR-14).
+// runs it: clear, raycast, meshes, selection, HUD, compose (the octant fit)
+// and the presenter, into a terminal. "idle" is a still view; "turning"
+// turns right one step a frame, as holding an arrow key does. It reports heap
+// allocations and the bytes written to the terminal per frame (spec 003
+// FR-14). Names give the presenter, the glyph grid's pixels and, below 1,
+// the render scale; 430x90 cells is a full-screen kitty on a 3440x1440
+// display with 8x16 px cells.
 func BenchmarkRenderFull(b *testing.B) {
-	for _, pres := range []string{render.PresentANSI, render.PresentTcell} {
+	for _, c := range []struct {
+		pres       string
+		glyph      render.Glyph
+		cols, rows int
+		scale      float64
+	}{
+		{render.PresentANSI, render.Half, 120, 40, 1},
+		{render.PresentTcell, render.Half, 120, 40, 1},
+		{render.PresentANSI, render.Octants, 120, 40, 1},
+		{render.PresentANSI, render.Half, 430, 90, 1},
+		{render.PresentANSI, render.Octants, 430, 90, 1},
+		{render.PresentANSI, render.Octants, 430, 90, 0.75},
+		{render.PresentANSI, render.Octants, 430, 90, 0.5},
+	} {
+		gx, gy := c.glyph.Size()
+		size := fmt.Sprintf("%dx%dpx", c.cols*gx, c.rows*gy)
+		if c.scale < 1 {
+			size += fmt.Sprintf("@%d%%", int(c.scale*100))
+		}
 		for _, tc := range []struct {
 			name string
 			turn bool
@@ -122,8 +144,8 @@ func BenchmarkRenderFull(b *testing.B) {
 			{"idle", false},
 			{"turning", true},
 		} {
-			b.Run(pres+"/"+tc.name+"/120x80px", func(b *testing.B) {
-				g, tty := newTtyGame(b, 120, 40, Options{Present: pres}, false)
+			b.Run(c.pres+"/"+tc.name+"/"+size, func(b *testing.B) {
+				g, tty := newTtyGame(b, c.cols, c.rows, Options{Present: c.pres, Glyph: c.glyph, Scale: c.scale}, false)
 				g.render()
 				g.render()
 				tty.written.Store(0)
@@ -153,6 +175,7 @@ func BenchmarkFrame(b *testing.B) {
 	}{
 		{"120x80px", 120, 40},
 		{"240x134px", 240, 67},
+		{"860x360px", 430, 180}, // 430x90 cells of octants, as half-block rows
 	} {
 		for _, par := range []bool{false, true} {
 			name := tc.name + "/serial"

@@ -15,8 +15,15 @@ const (
 	// under upMs for upFrames frames in a row (D-011).
 	upMs     = 22.0
 	upFrames = 60
-	// Smoothing of the measured times (exponential moving average).
-	emaAlpha = 0.2
+	// Go down only if the step is predicted to save at least this share of
+	// the frame: the scene share shrinks with the pixel count, the rest (the
+	// output to the terminal above all) does not. A frame that is slow because
+	// the terminal is slow gains nothing from a smaller scene (R-011).
+	minDownGain = 0.15
+	// Decisions use the median of the last window frames (half a second at 30
+	// Hz), so one slow frame moves nothing, and wait for a full window after
+	// each change, so they rest on frames measured at the current scale.
+	window = 15
 	// Spacing between changes, in seconds: steps in the same direction (going
 	// down twice when very slow) at least sameDirGap apart, a change of
 	// direction at least reverseGap apart, so the scale cannot flap (AC-12).
@@ -33,8 +40,9 @@ type scaler struct {
 	auto bool
 	idx  int // into scaleSteps
 
-	primed     bool
-	total, ray float64 // smoothed ms: whole frame (D-010) and its raycast share
+	hist       [window][2]float64 // recent frames: whole frame (D-010), scene share; ms
+	n, pos     int
+	total, ray float64 // medians of hist
 	good       int     // frames in a row predicted to fit one step up
 
 	changed        bool    // any change yet
@@ -76,14 +84,15 @@ func (s *scaler) Observe(now, totalMs, rayMs float64) bool {
 	if !s.auto {
 		return false
 	}
-	if !s.primed {
-		s.total, s.ray, s.primed = totalMs, rayMs, true
-	} else {
-		s.total += emaAlpha * (totalMs - s.total)
-		s.ray += emaAlpha * (rayMs - s.ray)
+	s.hist[s.pos] = [2]float64{totalMs, rayMs}
+	s.pos = (s.pos + 1) % window
+	if s.n < window {
+		s.n++
+		return false
 	}
+	s.total, s.ray = s.median(0), s.median(1)
 
-	if s.total > downMs && s.idx < len(scaleSteps)-1 && s.canChange(now, +1) {
+	if s.total > downMs && s.idx < len(scaleSteps)-1 && s.downHelps() && s.canChange(now, +1) {
 		s.step(now, +1)
 		return true
 	}
@@ -109,6 +118,13 @@ func (s *scaler) predictUp() float64 {
 	return s.ray*r*r + (s.total - s.ray)
 }
 
+// downHelps reports whether one step smaller is predicted to save at least
+// minDownGain of the frame.
+func (s *scaler) downHelps() bool {
+	r := scaleSteps[s.idx+1] / scaleSteps[s.idx]
+	return s.ray*(1-r*r) >= minDownGain*s.total
+}
+
 func (s *scaler) canChange(now float64, dir int) bool {
 	if !s.changed {
 		return true
@@ -120,17 +136,28 @@ func (s *scaler) canChange(now float64, dir int) bool {
 	return now-s.lastChange >= gap
 }
 
-// step moves one step (+1 smaller, -1 larger) and carries the smoothed times
-// over to the new scale, so the next decision starts from a fair estimate.
+// median is the median of column c of the frame window. It sorts a copy on
+// the stack: no allocation.
+func (s *scaler) median(c int) float64 {
+	var v [window]float64
+	for i := 0; i < window; i++ {
+		x := s.hist[i][c]
+		j := i
+		for ; j > 0 && v[j-1] > x; j-- {
+			v[j] = v[j-1]
+		}
+		v[j] = x
+	}
+	return v[window/2]
+}
+
+// step moves one step (+1 smaller, -1 larger) and empties the frame window,
+// so the next decision waits for frames measured at the new scale.
 func (s *scaler) step(now float64, dir int) {
 	if dir > 0 && s.changed && s.lastDir < 0 && now-s.lastChange < failedUpWindow {
 		s.upBlockedUntil = now + upBackoff
 	}
-	r := scaleSteps[s.idx+dir] / scaleSteps[s.idx]
-	rest := s.total - s.ray
-	s.ray *= r * r
-	s.total = s.ray + rest
 	s.idx += dir
-	s.good = 0
+	s.n, s.pos, s.good = 0, 0, 0
 	s.changed, s.lastChange, s.lastDir = true, now, dir
 }
