@@ -138,3 +138,23 @@ func TestPlaceRejectedInsidePlayer(t *testing.T) {
 		}
 	}
 }
+
+// Hiding the help overlay must clear its text even where the scene under it is
+// unchanged (plain sky): Present skips unchanged cells, so the HUD has to mark
+// the cells it drew for redraw.
+func TestHUDClearsWhenHelpHidden(t *testing.T) {
+	g, scr := newSimGame(t)
+	defer scr.Fini()
+	g.cam.Pitch = 1.2 // look up: rows 0-2 are uniform sky in both frames
+	g.render()
+	if r, _, _, _ := scr.GetContent(5, 1); r == '▀' {
+		t.Fatal("help line should be drawn on row 1 while help is shown")
+	}
+	g.showHelp = false
+	g.render()
+	for x := 1; x < 45; x++ {
+		if r, _, _, _ := scr.GetContent(x, 1); r != '▀' {
+			t.Fatalf("stale help text %q at (%d,1) after hiding help", r, x)
+		}
+	}
+}

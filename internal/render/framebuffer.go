@@ -29,6 +29,21 @@ type Buffer struct {
 	// allocations and makes motion pay only for cells that actually changed.
 	prev []geom.RGB
 	full bool // force a full redraw on the next Present (after resize)
+
+	// touched marks terminal cells (cy*W+cx) that something other than Present
+	// drew over, such as the HUD. Present repaints them from the scene even when
+	// their colors did not change, so an overlay that moves or disappears never
+	// leaves stale text behind.
+	touched []bool
+}
+
+// Touch marks the terminal cell (cx, cy) as overwritten outside Present, so the
+// next Present repaints it. Out-of-range cells are ignored.
+func (b *Buffer) Touch(cx, cy int) {
+	if cx < 0 || cx >= b.W || cy < 0 || cy >= b.H/2 {
+		return
+	}
+	b.touched[cy*b.W+cx] = true
 }
 
 // NewBuffer creates a buffer sized for a cols×rows terminal.
@@ -59,6 +74,11 @@ func (b *Buffer) Resize(cols, rows int) {
 		b.Color = b.Color[:n]
 		b.Depth = b.Depth[:n]
 		b.prev = b.prev[:n]
+	}
+	if cells := cols * rows; cap(b.touched) < cells {
+		b.touched = make([]bool, cells)
+	} else {
+		b.touched = b.touched[:cells]
 	}
 	b.full = true // dimensions changed: redraw everything next Present
 }
@@ -100,9 +120,11 @@ func (b *Buffer) Present(scr tcell.Screen) {
 			bi := botRow + cx
 			top := b.Color[ti]
 			bot := b.Color[bi]
-			if !b.full && b.prev[ti] == top && b.prev[bi] == bot {
+			ci := cy*b.W + cx
+			if !b.full && !b.touched[ci] && b.prev[ti] == top && b.prev[bi] == bot {
 				continue // unchanged cell: skip the allocating SetContent
 			}
+			b.touched[ci] = false
 			b.prev[ti] = top
 			b.prev[bi] = bot
 			st := tcell.StyleDefault.

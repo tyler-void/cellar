@@ -25,9 +25,23 @@ type HUDState struct {
 	ShowHelp bool
 }
 
+// pen draws HUD cells and marks each one in the buffer, so the next Present
+// repaints it from the scene before the HUD draws again.
+type pen struct {
+	scr tcell.Screen
+	b   *Buffer
+}
+
+func (p pen) set(x, y int, r rune, st tcell.Style) {
+	p.scr.SetContent(x, y, r, nil, st)
+	p.b.Touch(x, y)
+}
+
 // RenderHUD draws the flat overlay directly to terminal cells after the 3D scene
-// has been presented, so it always sits on top (Pass D).
-func RenderHUD(scr tcell.Screen, st HUDState) {
+// has been presented, so it always sits on top (Pass D). Every cell it draws is
+// marked in b, so text that moves or disappears is cleared on the next frame.
+func RenderHUD(scr tcell.Screen, b *Buffer, st HUDState) {
+	p := pen{scr: scr, b: b}
 	w, h := scr.Size()
 	if w == 0 || h == 0 {
 		return
@@ -38,20 +52,20 @@ func RenderHUD(scr tcell.Screen, st HUDState) {
 	// a dim dot when nothing is in reach.
 	if st.Targeted {
 		bright := tcell.StyleDefault.Foreground(tcell.ColorYellow).Bold(true)
-		scr.SetContent(cx-1, cy, '[', nil, bright)
-		scr.SetContent(cx, cy, '+', nil, bright)
-		scr.SetContent(cx+1, cy, ']', nil, bright)
+		p.set(cx-1, cy, '[', bright)
+		p.set(cx, cy, '+', bright)
+		p.set(cx+1, cy, ']', bright)
 	} else {
 		dim := tcell.StyleDefault.Foreground(tcell.ColorGray)
-		scr.SetContent(cx, cy, '·', nil, dim)
+		p.set(cx, cy, '·', dim)
 	}
 
 	// Selected-block swatch + status line (mode, lighting, position).
 	col := BlockColor(st.Selected)
 	swatch := tcell.StyleDefault.Background(tcell.NewRGBColor(int32(col.R), int32(col.G), int32(col.B)))
 	label := tcell.StyleDefault.Foreground(tcell.ColorWhite)
-	scr.SetContent(1, h-1, ' ', nil, swatch)
-	scr.SetContent(2, h-1, ' ', nil, swatch)
+	p.set(1, h-1, ' ', swatch)
+	p.set(2, h-1, ' ', swatch)
 
 	mode := "WALK"
 	if st.Flying {
@@ -63,22 +77,22 @@ func RenderHUD(scr tcell.Screen, st HUDState) {
 	}
 	status := st.Selected.Name() + "  [" + mode + "]  light:" + lit + "  " +
 		itoa(st.Pos.X) + "," + itoa(st.Pos.Y) + "," + itoa(st.Pos.Z)
-	drawString(scr, 4, h-1, status, label)
+	drawString(p, 4, h-1, status, label)
 
 	if st.ShowHelp {
 		hint := tcell.StyleDefault.Foreground(tcell.ColorYellow)
 		for i, line := range helpLines {
-			drawString(scr, 1, i, line, hint)
+			drawString(p, 1, i, line, hint)
 		}
 	} else {
-		drawString(scr, 1, 0, "H: help", tcell.StyleDefault.Foreground(tcell.ColorGray))
+		drawString(p, 1, 0, "H: help", tcell.StyleDefault.Foreground(tcell.ColorGray))
 	}
 }
 
 func itoa(f float64) string { return strconv.Itoa(int(f)) }
 
-func drawString(scr tcell.Screen, x, y int, s string, st tcell.Style) {
+func drawString(p pen, x, y int, s string, st tcell.Style) {
 	for i, r := range s {
-		scr.SetContent(x+i, y, r, nil, st)
+		p.set(x+i, y, r, st)
 	}
 }

@@ -89,7 +89,7 @@ func (g *Game) render() {
 	render.RenderHeld(g.buf, g.heldMesh, render.BlockColor(g.selected), g.cam)
 	render.RenderSelection(g.buf, g.target, g.cam)
 	g.buf.Present(g.scr)
-	render.RenderHUD(g.scr, render.HUDState{
+	render.RenderHUD(g.scr, g.buf, render.HUDState{
 		Selected: g.selected,
 		Targeted: g.target.OK,
 		Flying:   g.body.Mode == physics.Fly,
