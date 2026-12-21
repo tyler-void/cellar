@@ -12,14 +12,14 @@ A first-person voxel world you can walk, build and dig in, drawn in the terminal
 </div>
 
 <p align="center">
-  <img src="docs/cellar.png" alt="cellar from the air: blocky hills, pine trees and a stepped sand basin in half-block pixels, under a flat blue sky, with the status line reading Stone, FLY, light:on">
+  <img src="docs/cellar.png" alt="cellar from the air in octant pixels: blocky hills, pine trees and a stepped sand basin under a flat blue sky, the held stone block shaded by the sun, with the status line reading Stone, FLY, light:on">
 </p>
 
-https://github.com/user-attachments/assets/8fea52af-f252-462d-a00b-4c536811b48e
+https://github.com/user-attachments/assets/63112228-0930-47fa-bb74-bd1483e8f838
 
-Recorded in kitty. The player jumps and places stone under their feet three times to
-build a pillar, digs back down through it into a cellar and looks up the shaft. Then
-they fly out and switch the sun off and on.
+Recorded in kitty, in octants (480×268 pixels on 240×67 cells). The player jumps and
+places stone under their feet three times to build a pillar, digs back down through it
+into a cellar and looks up the shaft. Then they fly out and switch the sun off and on.
 
 No engine, no graphics library. A software raycaster draws every frame into truecolor
 text: half-block characters, or Unicode 16 octants (2×4 pixels per cell) where the
