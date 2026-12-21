@@ -103,10 +103,18 @@ func newScreen(detect bool) (tcell.Screen, *render.GuardedTty, render.Glyph, err
 	return scr, nil, render.Half, err
 }
 
+// termQueryLimit is how long detectGlyph waits for the terminal's reply
+// (spec 003 D-013). A reply that comes later reaches tcell as key presses:
+// with 200 ms, a reply 300 ms late opened the info line ("kitty(0.51.1)"
+// holds an i) or started the game flying with octants on ("ghostty 1.2.0").
+// Terminals answer DA1 at once, so the full second is spent only on one that
+// is slow or does not answer at all.
+const termQueryLimit = time.Second
+
 // detectGlyph asks the terminal who it is before tcell starts reading input
 // (spec 003 D-009): it sends XTVERSION and DA1 on the tty and reads until the
-// DA1 reply is in, or 200 ms have passed. kitty 0.40.0 or newer gets octants,
-// anything else half-blocks.
+// DA1 reply is in, or termQueryLimit has passed. kitty 0.40.0 or newer gets
+// octants, anything else half-blocks.
 func detectGlyph(tty tcell.Tty) render.Glyph {
 	if err := tty.Start(); err != nil {
 		return render.Half
@@ -135,7 +143,7 @@ func detectGlyph(tty tcell.Tty) render.Glyph {
 	select {
 	case gl := <-got:
 		return gl
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(termQueryLimit):
 		_ = tty.Drain() // wakes the blocked Read
 		<-got
 		return render.Half
