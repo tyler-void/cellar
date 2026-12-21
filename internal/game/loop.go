@@ -44,26 +44,48 @@ func (g *Game) Run() {
 	g.render()
 
 	for {
-		var intent physics.Intent
-		draining := true
-		for draining {
-			select {
-			case ev := <-events:
-				if g.handle(ev, &intent) {
-					close(quit)
-					return
-				}
-			default:
-				draining = false
-			}
+		if g.stepFrame(events, func() float64 { return time.Since(start).Seconds() }) {
+			close(quit)
+			return
 		}
-
-		physics.Step(g.world, g.body, intent, g.cam.Yaw, dt)
-		g.cam.Pos = g.body.Eye()
-		g.recomputeTarget()
-		g.renderFrame(time.Since(start).Seconds())
 		<-ticker.C
 	}
+}
+
+// stepFrame runs one tick: it handles every pending event, applies physics
+// and renders. While the game is paused (it lost focus, D-014) it waits for
+// the next event instead, as often as it takes, with no physics, no raycast
+// and no drawing. It returns true when the player quits or the events end.
+func (g *Game) stepFrame(events <-chan tcell.Event, now func() float64) (quit bool) {
+	var intent physics.Intent
+	for {
+		select {
+		case ev, ok := <-events:
+			if !ok {
+				return true
+			}
+			if g.handle(ev, &intent) {
+				return true
+			}
+			continue
+		default:
+		}
+		if !g.paused {
+			break
+		}
+		ev, ok := <-events
+		if !ok {
+			return true
+		}
+		if g.handle(ev, &intent) {
+			return true
+		}
+	}
+	physics.Step(g.world, g.body, intent, g.cam.Yaw, dt)
+	g.cam.Pos = g.body.Eye()
+	g.recomputeTarget()
+	g.renderFrame(now())
+	return false
 }
 
 // handle processes a single event; returns true on quit.
@@ -72,6 +94,8 @@ func (g *Game) handle(ev tcell.Event, intent *physics.Intent) bool {
 	case *tcell.EventResize:
 		cols, rows := g.scr.Size()
 		g.resize(cols, rows)
+	case *tcell.EventFocus:
+		g.paused = !e.Focused
 	case *tcell.EventKey:
 		act, payload := input.Map(e)
 		return g.apply(act, payload, intent)
@@ -96,6 +120,9 @@ func (g *Game) setGlyph(gl render.Glyph) {
 	g.buf.SetGlyph(gl)
 	g.updateAspect()
 	g.pres.Invalidate()
+	if g.onGlyph != nil {
+		g.onGlyph(gl)
+	}
 }
 
 // updateAspect reads the cell size in pixels from the terminal (tcell's
@@ -121,6 +148,7 @@ func (g *Game) updateAspect() {
 func (g *Game) renderFrame(now float64) {
 	t0 := time.Now()
 	g.render()
+	g.frames++
 	g.frameMs = float64(time.Since(t0).Microseconds()) / 1000
 	g.scaler.Observe(now, g.frameMs, g.sceneMs)
 }

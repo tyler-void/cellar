@@ -10,8 +10,11 @@ import (
 	"github.com/tyler-void/cellar/internal/render"
 )
 
-// fixedSize: in a terminal the game follows the window.
-func fixedSize() (cols, rows int, ok bool) { return 0, 0, false }
+// setupScreen: in a terminal the game follows the window and never pauses.
+func setupScreen(tcell.Screen) {}
+
+// onGlyph: a terminal needs no news of glyph switches.
+var onGlyph func(render.Glyph)
 
 // newScreen opens the terminal through a GuardedTty, so the ANSI presenter
 // and tcell never write at the same time. With detect set it first asks the

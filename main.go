@@ -72,13 +72,11 @@ func main() {
 		defer guard.SetMuted(false)
 	}
 
-	if w, h, ok := fixedSize(); ok {
-		scr.SetSize(w, h)
-	}
+	setupScreen(scr)
 	scr.HideCursor()
 	scr.Clear()
 
 	cols, rows := scr.Size()
-	g := game.New(scr, cols, rows, game.Options{Present: *present, Tol: *tol, Glyph: gl, Scale: sc})
+	g := game.New(scr, cols, rows, game.Options{Present: *present, Tol: *tol, Glyph: gl, Scale: sc, OnGlyph: onGlyph})
 	g.Run()
 }

@@ -31,6 +31,18 @@ func newScreen(bool) (tcell.Screen, *render.GuardedTty, render.Glyph, error) {
 	return scr, nil, render.Half, err
 }
 
-// fixedSize is the browser build's terminal size (FR-16): 120x40 cells,
-// whatever the page's size; the page scales the canvas, not the grid.
-func fixedSize() (cols, rows int, ok bool) { return 120, 40, true }
+// setupScreen fixes the browser build's terminal at 120x40 cells (FR-16):
+// the page scales the canvas, not the grid. It also turns on focus events,
+// which the page sends when the game gains or loses the keyboard, scrolls
+// out of view or its tab is hidden; the game pauses while unfocused (D-014).
+func setupScreen(scr tcell.Screen) {
+	scr.SetSize(120, 40)
+	scr.EnableFocus()
+}
+
+// onGlyph tells the page the glyph mode, so it can size cells for it.
+func onGlyph(g render.Glyph) {
+	if f := js.Global().Get("setGlyphMode"); f.Type() == js.TypeFunction {
+		f.Invoke(g.String())
+	}
+}

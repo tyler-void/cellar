@@ -39,6 +39,11 @@ type Game struct {
 	lit       bool
 	showHelp  bool
 	showInfo  bool
+	// paused: the game has lost focus (tcell.EventFocus, sent by the browser
+	// page). While paused the loop waits for events and draws nothing (D-014).
+	paused  bool
+	onGlyph func(render.Glyph)
+	frames  int // frames rendered, for tests
 
 	// Times of the last frame, in ms: the whole render() (D-010) and the
 	// scene share (raycast, meshes, selection), for the scaler and the HUD.
@@ -52,6 +57,9 @@ type Options struct {
 	Tol     int          // ANSI presenter colour tolerance; 0 is lossless
 	Glyph   render.Glyph // render.Half or render.Octants (main resolves "auto")
 	Scale   float64      // 0: automatic (FR-22); else fixed at 1, 0.75 or 0.5
+	// OnGlyph, if set, hears every glyph mode in effect, the first included
+	// (the browser page sizes its cells by it).
+	OnGlyph func(render.Glyph)
 }
 
 // New builds a game with a freshly generated world sized to the terminal. The
@@ -96,8 +104,12 @@ func New(scr tcell.Screen, cols, rows int, opt Options) *Game {
 			Color: geom.RGB{R: 220, G: 60, B: 200},
 		},
 	}
+	g.onGlyph = opt.OnGlyph
 	g.buf.SetGlyph(opt.Glyph)
 	g.updateAspect()
+	if g.onGlyph != nil {
+		g.onGlyph(opt.Glyph)
+	}
 	return g
 }
 
