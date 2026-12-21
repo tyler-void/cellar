@@ -96,21 +96,29 @@ were running on the machine, so expect some spread.
 
 | What | Pixels | Time | Heap allocations | Bytes to the terminal | Command |
 |---|---|---|---|---|---|
-| Lit raycast, a flat wall filling the view, one thread | 120×80 | 1.8 ms | 0 | | `go test ./internal/render -bench='^BenchmarkWallFrame$' -benchmem -run='^$'` |
-| Lit raycast, the generated world from spawn, one thread | 120×80 | 2.9 ms | 0 | | `go test ./internal/game -bench='Frame/120x80px/serial' -benchmem -run='^$'` |
-| The same, 16 workers | 120×80 | 0.53 ms | 0 | | `go test ./internal/game -bench='Frame/120x80px/parallel' -benchmem -run='^$'` |
-| Lit raycast, the generated world from spawn, one thread | 240×134 | 9.8 ms | 0 | | `go test ./internal/game -bench='Frame/240x134px/serial' -benchmem -run='^$'` |
-| The same, 16 workers | 240×134 | 1.6 ms | 0 | | `go test ./internal/game -bench='Frame/240x134px/parallel' -benchmem -run='^$'` |
-| Whole frame, still view, cellar's encoder | 120×80 | 0.60 ms | 0 | 0 B | `go test ./internal/game -bench='RenderFull/ansi/idle' -benchmem -run='^$'` |
-| Whole frame, turning one step a frame, cellar's encoder | 120×80 | 0.71 ms | 0 | about 38 KB | `go test ./internal/game -bench='RenderFull/ansi/turning' -benchmem -run='^$'` |
-| Whole frame, still view, through tcell | 120×80 | 0.67 ms | 1 | 28 B | `go test ./internal/game -bench='RenderFull/tcell/idle' -benchmem -run='^$'` |
-| Whole frame, turning one step a frame, through tcell | 120×80 | 2.2 ms | about 18,500 | about 61 KB | `go test ./internal/game -bench='RenderFull/tcell/turning' -benchmem -run='^$'` |
+| Lit raycast, a flat wall filling the view, one thread | 120×80 | 1.9 ms | 0 | | `go test ./internal/render -bench='^BenchmarkWallFrame$' -benchmem -run='^$'` |
+| Lit raycast, the generated world from spawn, one thread | 120×80 | 2.8 ms | 0 | | `go test ./internal/game -bench='Frame/120x80px/serial' -benchmem -run='^$'` |
+| The same, 16 workers | 120×80 | 0.48 ms | 0 | | `go test ./internal/game -bench='Frame/120x80px/parallel' -benchmem -run='^$'` |
+| Lit raycast, the generated world from spawn, one thread | 240×134 | 9.6 ms | 0 | | `go test ./internal/game -bench='Frame/240x134px/serial' -benchmem -run='^$'` |
+| The same, 16 workers | 240×134 | 1.5 ms | 0 | | `go test ./internal/game -bench='Frame/240x134px/parallel' -benchmem -run='^$'` |
+| Whole frame, still view, cellar's encoder, half-blocks | 120×80 | 0.54 ms | 0 | 0 B | `go test ./internal/game -bench='RenderFull/ansi/idle/120x80px' -benchmem -run='^$'` |
+| Whole frame, turning one step a frame, cellar's encoder, half-blocks | 120×80 | 0.64 ms | 0 | about 38 KB | `go test ./internal/game -bench='RenderFull/ansi/turning/120x80px' -benchmem -run='^$'` |
+| Whole frame, still view, through tcell, half-blocks | 120×80 | 0.64 ms | 1 | 28 B | `go test ./internal/game -bench='RenderFull/tcell/idle' -benchmem -run='^$'` |
+| Whole frame, turning, through tcell, half-blocks | 120×80 | 1.9 ms | about 18,500 | about 61 KB | `go test ./internal/game -bench='RenderFull/tcell/turning' -benchmem -run='^$'` |
+| Whole frame, turning, cellar's encoder, octants, 120×40 cells | 240×160 | 1.8 ms | 0 | about 43 KB | `go test ./internal/game -bench='RenderFull/ansi/turning/240x160px' -benchmem -run='^$'` |
+| Whole frame, turning, half-blocks, full screen (430×90 cells) | 430×180 | 4.0 ms | 0 | about 222 KB | `go test ./internal/game -bench='RenderFull/ansi/turning/430x180px' -benchmem -run='^$'` |
+| Whole frame, still view, octants, full screen | 860×360 | 12.3 ms | 0 | 0 B | `go test ./internal/game -bench='RenderFull/ansi/idle/860x360px$' -benchmem -run='^$'` |
+| Whole frame, turning, octants, full screen | 860×360 | 12.3 ms | 0 | about 242 KB | `go test ./internal/game -bench='RenderFull/ansi/turning/860x360px$' -benchmem -run='^$'` |
+| The same, scene rendered at 3/4 and scaled up | 860×360 | 8.3 ms | 0 | about 240 KB | `go test ./internal/game -bench='RenderFull/ansi/turning/860x360px@75%' -benchmem -run='^$'` |
+| The same, scene rendered at 1/2 and scaled up | 860×360 | 5.1 ms | 0 | about 222 KB | `go test ./internal/game -bench='RenderFull/ansi/turning/860x360px@50%' -benchmem -run='^$'` |
 
 "Whole frame" is everything the game loop does to draw: the raycast on the worker pool,
-meshes, the selection outline, the HUD and the presenter writing to the terminal. It
-writes into a fake terminal that counts bytes (`internal/game/measure_test.go`), so the
-terminal's own drawing time isn't in it. Every row fits in the 33 ms that a 30 FPS
-tick allows. cellar's encoder is the default on a true-colour terminal; elsewhere tcell
+meshes, the selection outline, the HUD, fitting each octant cell to two colours, and the
+presenter writing to the terminal. It writes into a fake terminal that counts bytes
+(`internal/game/measure_test.go`), so the terminal's own drawing time isn't in it. A
+still view is still rendered every frame; only its output is skipped, which is why the
+still and turning octant rows take the same time. Every row fits in the 33 ms that a
+30 FPS tick allows. cellar's encoder is the default on a true-colour terminal; elsewhere tcell
 draws and maps the colours down (`-present ansi|tcell` overrides the choice).
 
 ## Quick start
