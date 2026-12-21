@@ -303,8 +303,13 @@ func avg(s [3]int, n int) geom.RGB {
 
 // Upscale copies src onto b's pixels by nearest neighbour (spec 003 FR-22),
 // on the calling goroutine. Pool.Upscale splits it across cores.
-func (b *Buffer) Upscale(src *Buffer) { b.upscaleRows(src, 0, b.H) }
+func (b *Buffer) Upscale(src *Buffer) {
+	b.upscaleRows(src, 0, b.H)
+	b.composed = false
+}
 
+// upscaleRows copies rows y0 to y1. It touches only those rows of Color, so
+// bands on different goroutines share no memory; callers clear composed.
 func (b *Buffer) upscaleRows(src *Buffer, y0, y1 int) {
 	for y := y0; y < y1; y++ {
 		srow := (y * src.H / b.H) * src.W
@@ -313,5 +318,4 @@ func (b *Buffer) upscaleRows(src *Buffer, y0, y1 int) {
 			b.Color[drow+x] = src.Color[srow+x*src.W/b.W]
 		}
 	}
-	b.composed = false
 }
