@@ -28,3 +28,6 @@ __pycache__/
 
 # README media takes (scripts/demo-take.sh, scripts/readme-media.sh)
 /media-src
+
+# The browser build (make web)
+/web/dist

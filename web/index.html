@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cellar</title>
+<link rel="stylesheet" href="cellar.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="screen" tabindex="0" aria-label="cellar, a first-person block world. Arrow keys look, WASD move, Esc releases the keyboard."></canvas>
+  <button id="start" type="button">
+    <img src="poster.png" alt="">
+    <span id="label">Click to play</span>
+  </button>
+  <button id="paused" type="button" hidden>Paused. Click to play again (Esc releases the keyboard)</button>
+  <video id="video" hidden controls muted playsinline loop poster="poster.png"></video>
+</main>
+<script src="cellar.js"></script>
+</body>
+</html>
