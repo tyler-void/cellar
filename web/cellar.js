@@ -43,18 +43,20 @@ let fg = [], bg = [], ch = [], bold = [];
 // Timings and frame rate for the measurements (spec 003 AC-6).
 const stats = { clickAt: 0, wasmMs: 0, firstFrameMs: 0, frames: 0, fps: 0, wasmBytes: 0 };
 window.cellarStats = stats;
+// For tests: what each cell holds, and the device pixels per cell.
+window.cellarCells = () => ({ cols, rows, cell, ch, fg, bg });
 let windowStart = 0, windowFrames = 0;
 
 function hex(n) { return "#" + (n >>> 0).toString(16).padStart(6, "0"); }
 
-// layout picks the largest cell that fits the window in whole device pixels:
-// any whole number across for half-blocks, an even one for octants (they
-// split the cell in two across and four down). The stage is placed on whole
-// device pixels too, so no cell straddles a pixel edge.
+// layout picks the largest cell that fits the window in whole device pixels,
+// the same in both glyph modes, so switching to octants never shrinks the
+// view. The stage is placed on whole device pixels too, so no cell straddles
+// a pixel edge.
 function layout() {
   const dpr = window.devicePixelRatio || 1;
   const fit = Math.min(window.innerWidth / cols, window.innerHeight / (rows * 2)) * dpr;
-  cell = glyphMode === "octant" ? Math.max(2, Math.floor(fit / 2) * 2) : Math.max(1, Math.floor(fit));
+  cell = Math.max(1, Math.floor(fit));
   canvas.width = cols * cell;
   canvas.height = rows * 2 * cell;
   const w = canvas.width / dpr, h = canvas.height / dpr;
@@ -122,20 +124,27 @@ function paint(x, y) {
   const s = ch[i];
   if (s === " " || s === "") return;
   ctx.fillStyle = fg[i];
-  // Block characters are rectangles, never font glyphs: octants (2x4) from
-  // the table the Go side gave the page, and the half and full blocks.
-  const m = typeof octantMasks === "object" ? octantMasks[s] : undefined;
-  if (m !== undefined) {
-    const ow = w / 2, oh = h / 4;
-    for (let k = 0; k < 8; k++) {
-      if (m & (1 << k)) ctx.fillRect(px + (k % 2) * ow, py + (k >> 1) * oh, ow, oh);
-    }
-    return;
-  }
+  // Block characters are rectangles, never font glyphs. The half and full
+  // blocks come first: the octant table holds them too, and drawn as 2x4
+  // octants a cell of odd width splits at half a pixel and its edges blend.
   switch (s) {
     case "▀": ctx.fillRect(px, py, w, cell); return;
     case "▄": ctx.fillRect(px, py + cell, w, cell); return;
     case "█": ctx.fillRect(px, py, w, h); return;
+  }
+  const m = typeof octantMasks === "object" ? octantMasks[s] : undefined;
+  if (m !== undefined) {
+    // An octant cell splits at whole pixels, so its edges stay crisp at any
+    // cell size: two columns (3 + 4 when the cell is 7 wide) and four rows
+    // (3, 4, 3, 4 when it is 14 tall).
+    const xs = [0, Math.floor(w / 2), w];
+    const ys = [0, Math.round(h / 4), cell, cell + Math.round(h / 4), h];
+    for (let k = 0; k < 8; k++) {
+      if (!(m & (1 << k))) continue;
+      const c = k % 2, r = k >> 1;
+      ctx.fillRect(px + xs[c], py + ys[r], xs[c + 1] - xs[c], ys[r + 1] - ys[r]);
+    }
+    return;
   }
   const size = Math.max(6, Math.min(h * 0.82, w / 0.6));
   ctx.font = (bold[i] ? "bold " : "") + size + 'px "Menlo", "DejaVu Sans Mono", monospace';
