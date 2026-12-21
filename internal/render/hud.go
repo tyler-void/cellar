@@ -8,8 +8,12 @@ import (
 var helpLines = [...]string{
 	"WASD move  SPACE jump/up  C down  Arrows look",
 	"F/Enter break  R place  Q/E or 1-9 select",
-	"G walk/fly  L lighting  O octants  I info  H help  ESC quit",
+	"G walk/fly  L lighting  O octants  I info  H help  ",
 }
+
+// QuitHelp ends the last help line: what Esc does. The browser build sets it,
+// because there Esc releases the keyboard instead of quitting.
+var QuitHelp = "ESC quit"
 
 // HUD text uses the terminal's palette on its default background, as it did
 // when the HUD drew on the tcell screen (tcell.ColorYellow, ColorGray and
@@ -92,7 +96,10 @@ func RenderHUD(b *Buffer, st HUDState) {
 
 	if st.ShowHelp {
 		for i, line := range helpLines {
-			drawString(b, 1, i, line, palYellow)
+			x := drawString(b, 1, i, line, palYellow)
+			if i == len(helpLines)-1 {
+				drawString(b, x, i, QuitHelp, palYellow)
+			}
 		}
 	} else {
 		drawString(b, 1, 0, "H: help", palGray)
