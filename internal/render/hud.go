@@ -11,17 +11,21 @@ var helpLines = [...]string{
 	"G walk/fly  L lighting  H help  ESC quit",
 }
 
-// HUD colours. They are the RGB values tcell gives its named colours Yellow,
-// Gray and White, on black, the default background of kitty, the test
-// terminal. Before spec 003 FR-8 the HUD used the terminal's own palette
-// and default background; now every cell carries explicit RGB, so both
-// presenters draw it the same way.
-var (
-	hudYellow = geom.RGB{R: 255, G: 255, B: 0}
-	hudGray   = geom.RGB{R: 128, G: 128, B: 128}
-	hudWhite  = geom.RGB{R: 255, G: 255, B: 255}
-	hudBack   = geom.RGB{}
+// HUD text uses the terminal's palette on its default background, as it did
+// when the HUD drew on the tcell screen (tcell.ColorYellow, ColorGray and
+// ColorWhite are palette colours 11, 8 and 15), so it follows the user's theme.
+// In a Cell, FgPal is the palette index plus one.
+const (
+	palYellow = 11 + 1
+	palGray   = 8 + 1
+	palWhite  = 15 + 1
 )
+
+// text is a HUD text cell: rune r in palette colour pal on the default
+// background.
+func text(r rune, pal uint8, bold bool) Cell {
+	return Cell{Rune: r, FgPal: pal, BgDefault: true, Bold: bold}
+}
 
 // HUDState is the per-frame overlay state.
 type HUDState struct {
@@ -44,52 +48,52 @@ func RenderHUD(b *Buffer, st HUDState) {
 	// Two-state aiming cursor: bright brackets when a block is targeted,
 	// a dim dot when nothing is in reach.
 	if st.Targeted {
-		b.SetOverlay(cx-1, cy, '[', hudYellow, hudBack, true)
-		b.SetOverlay(cx, cy, '+', hudYellow, hudBack, true)
-		b.SetOverlay(cx+1, cy, ']', hudYellow, hudBack, true)
+		b.SetOverlay(cx-1, cy, text('[', palYellow, true))
+		b.SetOverlay(cx, cy, text('+', palYellow, true))
+		b.SetOverlay(cx+1, cy, text(']', palYellow, true))
 	} else {
-		b.SetOverlay(cx, cy, '·', hudGray, hudBack, false)
+		b.SetOverlay(cx, cy, text('·', palGray, false))
 	}
 
 	// Selected-block swatch + status line (mode, lighting, position).
 	col := BlockColor(st.Selected)
-	b.SetOverlay(1, h-1, ' ', hudWhite, col, false)
-	b.SetOverlay(2, h-1, ' ', hudWhite, col, false)
+	b.SetOverlay(1, h-1, Cell{Rune: ' ', Bg: col})
+	b.SetOverlay(2, h-1, Cell{Rune: ' ', Bg: col})
 
-	x := drawString(b, 4, h-1, st.Selected.Name(), hudWhite)
-	x = drawString(b, x, h-1, "  [", hudWhite)
+	x := drawString(b, 4, h-1, st.Selected.Name(), palWhite)
+	x = drawString(b, x, h-1, "  [", palWhite)
 	if st.Flying {
-		x = drawString(b, x, h-1, "FLY", hudWhite)
+		x = drawString(b, x, h-1, "FLY", palWhite)
 	} else {
-		x = drawString(b, x, h-1, "WALK", hudWhite)
+		x = drawString(b, x, h-1, "WALK", palWhite)
 	}
-	x = drawString(b, x, h-1, "]  light:", hudWhite)
+	x = drawString(b, x, h-1, "]  light:", palWhite)
 	if st.Lit {
-		x = drawString(b, x, h-1, "on", hudWhite)
+		x = drawString(b, x, h-1, "on", palWhite)
 	} else {
-		x = drawString(b, x, h-1, "off", hudWhite)
+		x = drawString(b, x, h-1, "off", palWhite)
 	}
-	x = drawString(b, x, h-1, "  ", hudWhite)
-	x = drawInt(b, x, h-1, int(st.Pos.X), hudWhite)
-	x = drawString(b, x, h-1, ",", hudWhite)
-	x = drawInt(b, x, h-1, int(st.Pos.Y), hudWhite)
-	x = drawString(b, x, h-1, ",", hudWhite)
-	drawInt(b, x, h-1, int(st.Pos.Z), hudWhite)
+	x = drawString(b, x, h-1, "  ", palWhite)
+	x = drawInt(b, x, h-1, int(st.Pos.X), palWhite)
+	x = drawString(b, x, h-1, ",", palWhite)
+	x = drawInt(b, x, h-1, int(st.Pos.Y), palWhite)
+	x = drawString(b, x, h-1, ",", palWhite)
+	drawInt(b, x, h-1, int(st.Pos.Z), palWhite)
 
 	if st.ShowHelp {
 		for i, line := range helpLines {
-			drawString(b, 1, i, line, hudYellow)
+			drawString(b, 1, i, line, palYellow)
 		}
 	} else {
-		drawString(b, 1, 0, "H: help", hudGray)
+		drawString(b, 1, 0, "H: help", palGray)
 	}
 }
 
 // drawString writes s from (x, y), one cell per rune, and returns the column
 // after it.
-func drawString(b *Buffer, x, y int, s string, fg geom.RGB) int {
+func drawString(b *Buffer, x, y int, s string, pal uint8) int {
 	for _, r := range s {
-		b.SetOverlay(x, y, r, fg, hudBack, false)
+		b.SetOverlay(x, y, text(r, pal, false))
 		x++
 	}
 	return x
@@ -97,9 +101,9 @@ func drawString(b *Buffer, x, y int, s string, fg geom.RGB) int {
 
 // drawInt writes v in decimal from (x, y) and returns the column after it.
 // int(f) truncates toward zero, as strconv.Itoa(int(f)) did before.
-func drawInt(b *Buffer, x, y, v int, fg geom.RGB) int {
+func drawInt(b *Buffer, x, y, v int, pal uint8) int {
 	if v < 0 {
-		b.SetOverlay(x, y, '-', fg, hudBack, false)
+		b.SetOverlay(x, y, text('-', pal, false))
 		x++
 		v = -v
 	}
@@ -108,7 +112,7 @@ func drawInt(b *Buffer, x, y, v int, fg geom.RGB) int {
 		div *= 10
 	}
 	for ; div > 0; div /= 10 {
-		b.SetOverlay(x, y, rune('0'+v/div%10), fg, hudBack, false)
+		b.SetOverlay(x, y, text(rune('0'+v/div%10), pal, false))
 		x++
 	}
 	return x

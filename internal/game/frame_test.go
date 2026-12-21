@@ -60,7 +60,7 @@ func TestANSIPicture(t *testing.T) {
 		for cy := 0; cy < scr.H; cy++ {
 			for cx := 0; cx < scr.W; cx++ {
 				want := g.buf.Cell(cx, cy)
-				if got := scr.At(cx, cy); !termtest.Shows(got, want.Rune, want.Fg, want.Bg, want.Bold, 0) {
+				if got := scr.At(cx, cy); !termtest.Shows(got, wantOf(want), 0) {
 					t.Fatalf("frame %d cell (%d,%d): terminal shows %+v, frame has %+v", i, cx, cy, got, want)
 				}
 			}
@@ -90,7 +90,7 @@ func TestHUDClearsANSI(t *testing.T) {
 	}
 	for x := 1; x < 45; x++ {
 		top, bot, ok := termtest.Pixels(scr.At(x, 1))
-		if !ok || top != render.Sky || bot != render.Sky {
+		if !ok || top != termtest.RGB(render.Sky) || bot != termtest.RGB(render.Sky) {
 			t.Fatalf("stale help text %+v at (%d,1) after hiding help", scr.At(x, 1), x)
 		}
 	}
@@ -116,4 +116,16 @@ func TestANSIBytes(t *testing.T) {
 	if float64(tc) < 1.5*float64(ansi) {
 		t.Fatalf("ansi %d B is not 1.5x below tcell %d B", ansi, tc)
 	}
+}
+
+// wantOf turns a resolved framebuffer cell into what the decoder should show.
+func wantOf(c render.Cell) termtest.Want {
+	w := termtest.Want{Rune: c.Rune, Fg: termtest.RGB(c.Fg), Bg: termtest.RGB(c.Bg), Bold: c.Bold}
+	if c.FgPal != 0 {
+		w.Fg = termtest.Color{Pal: c.FgPal}
+	}
+	if c.BgDefault {
+		w.Bg = termtest.Color{Def: true}
+	}
+	return w
 }

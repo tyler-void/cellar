@@ -2,7 +2,8 @@
 // check that the bytes cellar's ANSI presenter writes draw the picture the
 // framebuffer holds (spec 003 FR-12). It is a strict, small terminal: it
 // understands what the encoder is meant to send (cursor position and forward
-// moves, true-colour and bold SGR, synchronized-output mode, UTF-8 text) and
+// moves, true-colour, palette-foreground, default-background and bold SGR,
+// synchronized-output mode, UTF-8 text) and
 // returns an error for anything else, or for drawing with a colour that was
 // never set. Like a terminal with auto-wrap off, writing in the last column
 // leaves the cursor there.
@@ -23,10 +24,18 @@ const (
 	Full  = '█'
 )
 
+// Color is a colour as the terminal holds it: RGB, a palette colour (Pal is
+// the index plus one) or the default background (Def).
+type Color struct {
+	RGB geom.RGB
+	Pal uint8
+	Def bool
+}
+
 // Cell is what the terminal holds in one cell. Rune 0 means never written.
 type Cell struct {
 	Rune   rune
-	Fg, Bg geom.RGB
+	Fg, Bg Color
 	Bold   bool
 }
 
@@ -36,7 +45,7 @@ type Screen struct {
 	Cells []Cell // y*W+x
 
 	x, y       int
-	fg, bg     geom.RGB
+	fg, bg     Color
 	fgOK, bgOK bool
 	bold       bool
 }
@@ -188,13 +197,22 @@ func (s *Screen) sgr(a []int) error {
 					return fmt.Errorf("colour channel %d out of range", v)
 				}
 			}
-			c := geom.RGB{R: uint8(a[i+2]), G: uint8(a[i+3]), B: uint8(a[i+4])}
+			c := Color{RGB: geom.RGB{R: uint8(a[i+2]), G: uint8(a[i+3]), B: uint8(a[i+4])}}
 			if a[i] == 38 {
 				s.fg, s.fgOK = c, true
 			} else {
 				s.bg, s.bgOK = c, true
 			}
 			i += 5
+		case a[i] == 38 && i+2 < len(a) && a[i+1] == 5:
+			if a[i+2] < 0 || a[i+2] > 255 {
+				return fmt.Errorf("palette index %d out of range", a[i+2])
+			}
+			s.fg, s.fgOK = Color{Pal: uint8(a[i+2]) + 1}, true
+			i += 3
+		case a[i] == 49:
+			s.bg, s.bgOK = Color{Def: true}, true
+			i++
 		default:
 			return fmt.Errorf("unexpected SGR parameters %v", a[i:])
 		}
@@ -221,9 +239,9 @@ func ints(params string) ([]int, error) {
 	return out, nil
 }
 
-// Pixels returns the two pixels a block cell shows (space, upper, lower or
-// full block). ok is false for any other rune.
-func Pixels(c Cell) (top, bot geom.RGB, ok bool) {
+// Pixels returns the two colours a block cell shows, top and bottom (space,
+// upper, lower or full block). ok is false for any other rune.
+func Pixels(c Cell) (top, bot Color, ok bool) {
 	switch c.Rune {
 	case ' ':
 		return c.Bg, c.Bg, true
@@ -234,31 +252,44 @@ func Pixels(c Cell) (top, bot geom.RGB, ok bool) {
 	case Full:
 		return c.Fg, c.Fg, true
 	}
-	return geom.RGB{}, geom.RGB{}, false
+	return Color{}, Color{}, false
 }
 
-// Shows reports whether the terminal cell got looks like the wanted cell,
-// given in the fields of render.Cell (want Rune 0: a scene cell of two pixels,
-// Fg on top of Bg; a space: only Bg shows; any other rune: text). Scene
-// pixels may differ by up to tol per channel; text must match exactly.
-func Shows(got Cell, wantRune rune, wantFg, wantBg geom.RGB, wantBold bool, tol int) bool {
-	switch wantRune {
+// Want is a cell as the framebuffer means it, in the terms of render.Cell:
+// Rune 0 is a scene cell of two RGB pixels, Fg on top of Bg; a space shows
+// only Bg; any other rune is text in Fg on Bg.
+type Want struct {
+	Rune   rune
+	Fg, Bg Color
+	Bold   bool
+}
+
+// Shows reports whether the terminal cell got looks like want. Scene pixels
+// may differ by up to tol per RGB channel; everything else must match exactly.
+func Shows(got Cell, want Want, tol int) bool {
+	switch want.Rune {
 	case 0:
 		top, bot, ok := Pixels(got)
-		return ok && near(top, wantFg, tol) && near(bot, wantBg, tol)
+		return ok && near(top, want.Fg, tol) && near(bot, want.Bg, tol)
 	case ' ':
 		top, bot, ok := Pixels(got)
-		return ok && top == wantBg && bot == wantBg
+		return ok && top == want.Bg && bot == want.Bg
 	}
-	return got.Rune == wantRune && got.Fg == wantFg && got.Bg == wantBg && got.Bold == wantBold
+	return got.Rune == want.Rune && got.Fg == want.Fg && got.Bg == want.Bg && got.Bold == want.Bold
 }
 
-func near(a, b geom.RGB, tol int) bool {
+func near(a, b Color, tol int) bool {
+	if a.Pal != 0 || a.Def || b.Pal != 0 || b.Def {
+		return a == b
+	}
 	d := func(x, y uint8) int {
 		if x > y {
 			return int(x - y)
 		}
 		return int(y - x)
 	}
-	return d(a.R, b.R) <= tol && d(a.G, b.G) <= tol && d(a.B, b.B) <= tol
+	return d(a.RGB.R, b.RGB.R) <= tol && d(a.RGB.G, b.RGB.G) <= tol && d(a.RGB.B, b.RGB.B) <= tol
 }
+
+// RGB is shorthand for an RGB Color.
+func RGB(c geom.RGB) Color { return Color{RGB: c} }

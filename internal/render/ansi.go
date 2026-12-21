@@ -57,10 +57,34 @@ type ansiPresenter struct {
 	full bool
 
 	// Terminal state after the last byte written.
-	fg, bg     geom.RGB
+	fg, bg     tcolor
 	fgOK, bgOK bool // false: unknown, must be sent before use
 	bold       bool
 	cx, cy     int // cursor; cx < 0 means unknown
+}
+
+// tcolor is a colour as the terminal holds it: RGB, a palette colour
+// (pal = index + 1) or, for the background, the default (def).
+type tcolor struct {
+	rgb geom.RGB
+	pal uint8
+	def bool
+}
+
+func rgbColor(c geom.RGB) tcolor { return tcolor{rgb: c} }
+
+func fgOf(c Cell) tcolor {
+	if c.FgPal != 0 {
+		return tcolor{pal: c.FgPal}
+	}
+	return tcolor{rgb: c.Fg}
+}
+
+func bgOf(c Cell) tcolor {
+	if c.BgDefault {
+		return tcolor{def: true}
+	}
+	return tcolor{rgb: c.Bg}
 }
 
 func newANSIPresenter(out io.Writer, tol int) *ansiPresenter {
@@ -179,29 +203,26 @@ func (p *ansiPresenter) emit(c Cell) {
 		return
 	}
 	if c.Rune == ' ' { // only the background shows
-		if !p.bgOK || p.bg != c.Bg {
-			p.setColors(p.fg, c.Bg, false)
-		}
+		p.setColors(p.fg, bgOf(c), false)
 		p.buf = append(p.buf, ' ')
 		return
 	}
 	p.setBold(c.Bold)
-	p.setColors(c.Fg, c.Bg, true)
+	p.setColors(fgOf(c), bgOf(c), true)
 	p.buf = utf8.AppendRune(p.buf, c.Rune)
 }
 
 // emitScene draws two pixels, top over bottom, with whichever glyph needs the
 // fewest colour changes.
-func (p *ansiPresenter) emitScene(top, bot geom.RGB) {
+func (p *ansiPresenter) emitScene(topRGB, botRGB geom.RGB) {
+	top, bot := rgbColor(topRGB), rgbColor(botRGB)
 	if top == bot {
 		if p.fgOK && p.fg == top {
 			p.setBold(false)
 			p.buf = utf8.AppendRune(p.buf, fullBlock)
 			return
 		}
-		if !p.bgOK || p.bg != top {
-			p.setColors(p.fg, top, false)
-		}
+		p.setColors(p.fg, top, false)
 		p.buf = append(p.buf, ' ')
 		return
 	}
@@ -217,7 +238,7 @@ func (p *ansiPresenter) emitScene(top, bot geom.RGB) {
 	p.buf = utf8.AppendRune(p.buf, upperHalfBlock)
 }
 
-func (p *ansiPresenter) cost(known bool, have, want geom.RGB) int {
+func (p *ansiPresenter) cost(known bool, have, want tcolor) int {
 	if known && have == want {
 		return 0
 	}
@@ -238,8 +259,9 @@ func (p *ansiPresenter) setBold(on bool) {
 
 // setColors makes the terminal's background bg and, if withFg, its
 // foreground fg, sending only the half that differs (both in one sequence
-// when both do).
-func (p *ansiPresenter) setColors(fg, bg geom.RGB, withFg bool) {
+// when both do). RGB goes as 38;2 / 48;2, a palette foreground as 38;5, the
+// default background as 49.
+func (p *ansiPresenter) setColors(fg, bg tcolor, withFg bool) {
 	needF := withFg && (!p.fgOK || p.fg != fg)
 	needB := !p.bgOK || p.bg != bg
 	if !needF && !needB {
@@ -247,16 +269,25 @@ func (p *ansiPresenter) setColors(fg, bg geom.RGB, withFg bool) {
 	}
 	p.buf = append(p.buf, "\x1b["...)
 	if needF {
-		p.buf = append(p.buf, "38;2;"...)
-		p.buf = appendRGB(p.buf, fg)
+		if fg.pal != 0 {
+			p.buf = append(p.buf, "38;5;"...)
+			p.buf = append(p.buf, dec[fg.pal-1]...)
+		} else {
+			p.buf = append(p.buf, "38;2;"...)
+			p.buf = appendRGB(p.buf, fg.rgb)
+		}
 		p.fg, p.fgOK = fg, true
 	}
 	if needB {
 		if needF {
 			p.buf = append(p.buf, ';')
 		}
-		p.buf = append(p.buf, "48;2;"...)
-		p.buf = appendRGB(p.buf, bg)
+		if bg.def {
+			p.buf = append(p.buf, "49"...)
+		} else {
+			p.buf = append(p.buf, "48;2;"...)
+			p.buf = appendRGB(p.buf, bg.rgb)
+		}
 		p.bg, p.bgOK = bg, true
 	}
 	p.buf = append(p.buf, 'm')

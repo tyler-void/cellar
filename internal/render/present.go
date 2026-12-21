@@ -66,10 +66,15 @@ func (p *tcellPresenter) Present(b *Buffer) {
 			if r == 0 {
 				r = upperHalfBlock
 			}
-			st := tcell.StyleDefault.
-				Foreground(tcell.NewRGBColor(int32(c.Fg.R), int32(c.Fg.G), int32(c.Fg.B))).
-				Background(tcell.NewRGBColor(int32(c.Bg.R), int32(c.Bg.G), int32(c.Bg.B))).
-				Bold(c.Bold)
+			fg := tcell.NewRGBColor(int32(c.Fg.R), int32(c.Fg.G), int32(c.Fg.B))
+			if c.FgPal != 0 {
+				fg = tcell.PaletteColor(int(c.FgPal) - 1)
+			}
+			bg := tcell.NewRGBColor(int32(c.Bg.R), int32(c.Bg.G), int32(c.Bg.B))
+			if c.BgDefault {
+				bg = tcell.ColorDefault
+			}
+			st := tcell.StyleDefault.Foreground(fg).Background(bg).Bold(c.Bold)
 			p.scr.SetContent(cx, cy, r, nil, st)
 		}
 	}

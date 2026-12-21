@@ -19,7 +19,7 @@ func screenMatches(t *testing.T, scr *termtest.Screen, b *Buffer, tol int, what 
 		for cx := 0; cx < b.Cols(); cx++ {
 			want := b.Cell(cx, cy)
 			got := scr.At(cx, cy)
-			if !termtest.Shows(got, want.Rune, want.Fg, want.Bg, want.Bold, tol) {
+			if !termtest.Shows(got, wantOf(want), tol) {
 				t.Fatalf("%s: cell (%d,%d) shows %+v, want %+v", what, cx, cy, got, want)
 			}
 		}
@@ -63,8 +63,9 @@ func TestANSIRoundTrip(t *testing.T) {
 		b.Clear(Sky)
 		paint(b, f)
 		if f%4 != 0 {
-			drawString(b, 2+f%5, 1, "light:on  [FLY]", hudWhite)
-			b.SetOverlay(10, 6, '+', hudYellow, hudBack, true)
+			drawString(b, 2+f%5, 1, "light:on  [FLY]", palWhite)
+			b.SetOverlay(10, 6, text('+', palYellow, true))
+			b.SetOverlay(12, 6, Cell{Rune: ' ', Bg: geom.RGB{R: 9, G: 99, B: 199}})
 		}
 		present(t, p, &out, scr, b)
 		screenMatches(t, scr, b, 0, "frame")
@@ -112,7 +113,7 @@ func TestANSIOverlayClears(t *testing.T) {
 	present(t, p, &out, scr, b)
 	screenMatches(t, scr, b, 0, "after hiding help")
 	for x := 1; x < 45; x++ {
-		if top, bot, ok := termtest.Pixels(scr.At(x, 1)); !ok || top != Sky || bot != Sky {
+		if top, bot, ok := termtest.Pixels(scr.At(x, 1)); !ok || top != termtest.RGB(Sky) || bot != termtest.RGB(Sky) {
 			t.Fatalf("stale help text %+v at (%d,1)", scr.At(x, 1), x)
 		}
 	}
@@ -196,4 +197,16 @@ func TestANSIGlyphs(t *testing.T) {
 	if got != want {
 		t.Fatalf("bytes\n got %q\nwant %q", got, want)
 	}
+}
+
+// wantOf turns a resolved framebuffer cell into what the decoder should show.
+func wantOf(c Cell) termtest.Want {
+	w := termtest.Want{Rune: c.Rune, Fg: termtest.RGB(c.Fg), Bg: termtest.RGB(c.Bg), Bold: c.Bold}
+	if c.FgPal != 0 {
+		w.Fg = termtest.Color{Pal: c.FgPal}
+	}
+	if c.BgDefault {
+		w.Bg = termtest.Color{Def: true}
+	}
+	return w
 }

@@ -17,10 +17,18 @@ var infDepth = float32(math.Inf(1))
 // 0: it shows two pixels, Fg on top and Bg below, and the presenter picks the
 // glyph (half-block, the swapped half-block, a space or a full block, which
 // all look the same). An overlay cell (the HUD) shows Rune in Fg on Bg.
+//
+// Overlay cells may use the terminal's own theme instead of RGB: FgPal n > 0
+// makes the foreground the terminal's palette colour n-1 (Fg is then zero),
+// and BgDefault makes the background the terminal's default background (Bg
+// is then zero). The HUD does, so it keeps the colours of the user's theme
+// (scripts/demo-take.sh relies on that). Scene cells are always RGB.
 type Cell struct {
-	Rune   rune
-	Fg, Bg geom.RGB
-	Bold   bool
+	Rune      rune
+	Fg, Bg    geom.RGB
+	FgPal     uint8
+	BgDefault bool
+	Bold      bool
 }
 
 // Buffer is the shared render target. Color and Depth are flat slices indexed
@@ -103,13 +111,13 @@ func (b *Buffer) TestSet(x, y int, z float32, c geom.RGB) {
 	}
 }
 
-// SetOverlay puts rune r in fg on bg, optionally bold, over terminal cell
-// (cx, cy) for this frame. r must not be 0. Out-of-range cells are ignored.
-func (b *Buffer) SetOverlay(cx, cy int, r rune, fg, bg geom.RGB, bold bool) {
-	if cx < 0 || cx >= b.W || cy < 0 || cy >= b.H/2 || r == 0 {
+// SetOverlay puts c over terminal cell (cx, cy) for this frame. c.Rune must
+// not be 0. Out-of-range cells are ignored.
+func (b *Buffer) SetOverlay(cx, cy int, c Cell) {
+	if cx < 0 || cx >= b.W || cy < 0 || cy >= b.H/2 || c.Rune == 0 {
 		return
 	}
-	b.overlay[cy*b.W+cx] = Cell{Rune: r, Fg: fg, Bg: bg, Bold: bold}
+	b.overlay[cy*b.W+cx] = c
 }
 
 // Cell resolves terminal cell (cx, cy): the overlay if one is set, otherwise
