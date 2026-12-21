@@ -53,15 +53,17 @@ func (bs basis) project(p geom.Vec3) projV {
 
 // RenderMesh draws a filled, depth-tested triangle mesh at modelPos (Pass B).
 // It writes through TestSet, so terrain already in the buffer occludes the mesh
-// and vice versa.
-func RenderMesh(b *Buffer, mesh []geom.Triangle, modelPos geom.Vec3, color geom.RGB, cam *camera.Camera) {
+// and vice versa. Each triangle is shaded once by its normal (meshLight), so
+// the faces of a cube read apart instead of as one flat blob.
+func RenderMesh(b *Buffer, mesh []geom.Triangle, modelPos geom.Vec3, color geom.RGB, cam *camera.Camera, sun Sun, lit bool) {
 	bs := newBasis(cam, b)
 	for _, t := range mesh {
 		a := t.A.Add(modelPos)
 		bb := t.B.Add(modelPos)
 		cc := t.C.Add(modelPos)
 
-		// Backface cull: skip triangles facing away from the camera.
+		// Backface cull: skip triangles facing away from the camera. Meshes
+		// wind outward, so this normal points out of the surface.
 		normal := bb.Sub(a).Cross(cc.Sub(a))
 		if normal.Dot(bs.pos.Sub(a)) < 0 {
 			continue
@@ -73,18 +75,47 @@ func RenderMesh(b *Buffer, mesh []geom.Triangle, modelPos geom.Vec3, color geom.
 		if !pa.ok || !pb.ok || !pc.ok {
 			continue
 		}
-		fillTriangle(b, pa, pb, pc, color)
+		fillTriangle(b, pa, pb, pc, shade(color, meshLight(normal.Normalize(), sun, lit)))
 	}
+}
+
+// meshLight is the brightness of a mesh face with unit outward normal n. Lit,
+// it uses the world's sun the same way lightAt does (ambient + Lambert n·L),
+// minus the shadow ray and AO: meshes cast no shadow ray (spec 003 FR-6).
+// Unlit, it matches the world's flat path, one factor per axis direction.
+func meshLight(n geom.Vec3, sun Sun, lit bool) float64 {
+	if !lit {
+		ax, ay, az := math.Abs(n.X), math.Abs(n.Y), math.Abs(n.Z)
+		switch {
+		case ay >= ax && ay >= az && n.Y > 0:
+			return faceFactor(world.FacePosY)
+		case ay >= ax && ay >= az:
+			return faceFactor(world.FaceNegY)
+		case ax >= az:
+			return faceFactor(world.FacePosX)
+		default:
+			return faceFactor(world.FacePosZ)
+		}
+	}
+	diffuse := n.Dot(sun.Dir)
+	if diffuse < 0 {
+		diffuse = 0
+	}
+	light := sun.Ambient + sun.Intensity*diffuse
+	if light > 1 {
+		light = 1
+	}
+	return light
 }
 
 // RenderHeld draws the held-item mesh fixed relative to the camera so it sits in
 // the lower-right of the view (Pass B, view space).
-func RenderHeld(b *Buffer, mesh []geom.Triangle, color geom.RGB, cam *camera.Camera) {
+func RenderHeld(b *Buffer, mesh []geom.Triangle, color geom.RGB, cam *camera.Camera, sun Sun, lit bool) {
 	d := cam.Direction()
 	r := cam.Right()
 	u := cam.Up()
 	pos := cam.Pos.Add(d.Scale(1.4)).Add(r.Scale(0.7)).Add(u.Scale(-0.55))
-	RenderMesh(b, mesh, pos, color, cam)
+	RenderMesh(b, mesh, pos, color, cam, sun, lit)
 }
 
 // RenderSelection outlines the targeted block as a white wireframe cube biased

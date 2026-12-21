@@ -84,9 +84,9 @@ func (g *Game) render() {
 	g.buf.Clear(render.Sky)
 	render.RenderWorld(g.buf, g.world, g.cam, g.sun, g.lit)
 	for i := range g.entities {
-		render.RenderMesh(g.buf, g.entities[i].Mesh, g.entities[i].Pos, g.entities[i].Color, g.cam)
+		render.RenderMesh(g.buf, g.entities[i].Mesh, g.entities[i].Pos, g.entities[i].Color, g.cam, g.sun, g.lit)
 	}
-	render.RenderHeld(g.buf, g.heldMesh, render.BlockColor(g.selected), g.cam)
+	render.RenderHeld(g.buf, g.heldMesh, render.BlockColor(g.selected), g.cam, g.sun, g.lit)
 	render.RenderSelection(g.buf, g.target, g.cam)
 	g.buf.Present(g.scr)
 	render.RenderHUD(g.scr, g.buf, render.HUDState{
