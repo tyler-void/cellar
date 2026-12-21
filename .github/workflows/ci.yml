@@ -34,6 +34,11 @@ jobs:
       - name: Test
         run: go test ./...
 
+      # The world raycast runs on a worker pool and the ANSI presenter shares
+      # the tty with tcell through a mutex (spec 003 FR-9, FR-13).
+      - name: Race detector (render, game)
+        run: go test -race ./internal/render/ ./internal/game/
+
       # Reports only: nothing here fails on a high allocs/op or B/frame.
       # Spec 003 FR-11 adds a test that does.
       - name: Benchmarks (report allocations and bytes per frame)
