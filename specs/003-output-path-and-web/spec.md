@@ -1,6 +1,6 @@
 # cellar: spec 003 (true numbers, a real output path, a browser build)
 
-Status: READY for Claude Code · created 2026-12-21 · written against `875951a`, start from `9612a22` (§10) · **amended 2026-12-21 (§9: resolution, §10: new base, §11: gate G-1)**
+Status: READY for Claude Code · created 2026-12-21 · written against `875951a`, start from `9612a22` (§10) · **amended 2026-12-21 (§9: resolution, §10: new base, §11: gate G-1, §12: before P2b)**
 Roles: Tyler decides and approves gated actions · Claude Code CLI implements · Project Claude sessions research and audit
 In the repo this is `specs/003-output-path-and-web/`. Append-only: changes land as new decisions (D-xxx), never as silent edits.
 
@@ -129,3 +129,16 @@ Tyler read the P1 README on PR #1 and approved G-1 with two changes, made on the
 
 - **D-007 · 2026-12-21** The README credit line reads: "Built spec-first with Claude Code. Tyler sets the design and approves each phase; every number below comes from a benchmark in this repo." It replaces FR-2's "design, measurements and review by Tyler". *Why:* it says what Tyler does and points at what a reader can check.
 - **D-008 · 2026-12-21** Ambient light is scaled by face axis, X 1.3, Z 0.85, top and bottom 1.0, through one helper (`ambientScale`) used by both `lightAt` and `meshLight`. *Why:* every face turned away from the sun got the same ambient light, so a cube seen from its shaded side was still one blob (F-7). `TestShadedSideFacesDiffer` checks that the -X and -Z faces differ and that world and meshes agree.
+
+## 12. Amendment 4 (2026-12-21): before P2b
+
+P2a (PR #2, `05d2617`) passed the audit; merging it waits for Tyler. These three correct FR-18 and FR-22 and take effect when Tyler approves P2a.
+
+- **D-009** `-glyph auto` asks the terminal itself: XTVERSION (`CSI > q`) followed by DA1 (`CSI c`) on the tty, before tcell starts reading input, and stops at the DA1 reply or after 200 ms. kitty 0.40.0 or newer gets octants; every other answer, tmux included, gets half-blocks. This closes T-1 and withdraws the `KITTY_WINDOW_ID` rule in FR-18. *Why:* a shell inside tmux inherits `KITTY_WINDOW_ID`, so that rule would turn octants on inside tmux (E-15).
+- **D-010** The frame time that drives FR-22 is the whole `render()` call, including the blocking write to the tty. *Why:* a slow terminal shows up only there; the counting tty in the benchmarks hides it.
+- **D-011** FR-22 goes up on a prediction, not on "under 14 ms": scale the raycast share by the pixel ratio of the next step, keep the rest, and go up when the predicted total stays under 22 ms for 60 frames. Going down stays at 26 ms. *Why:* a full-size octant frame on Tyler's machine should take roughly 15 to 22 ms (E-16), so after one hiccup the old rule could stay at 3/4 for good although full size fits.
+
+### Evidence (2026-12-21)
+- **E-15** Asked from inside kitty 0.32.2 on a virtual display: `ESC P >|kitty(0.32.2) ESC \` and the DA1 reply, together in 25 ms. The same question inside tmux 3.4 in that kitty: `tmux 3.4`, with `KITTY_WINDOW_ID` still set. VERIFIED
+- **E-16** On Tyler's i7-11800H, 16 workers draw 240×134 px in 1.6 ms (README of `05d2617`). 860×360 px is 9.6 times as many pixels, so about 15 ms of raycast plus the octant fit and the output. INFERRED
+- **E-17** Audit of `05d2617`: 70 tests, race detector clean. A panic forced in a worker in a pty restored the terminal in 20 of 20 runs. After six live resizes in kitty 0.32.2, the ansi and tcell screenshots had 0 different pixels. VERIFIED
