@@ -17,8 +17,14 @@ half-block pixels into a terminal, with real physics and ray-traced lighting.
 </div>
 
 <p align="center">
-  <img src="docs/demo.gif" alt="cellar — a first-person voxel world running in the terminal" width="700">
+  <img src="docs/cellar.png" alt="cellar from the air: blocky hills, pine trees and a stepped sand basin in half-block pixels, under a flat blue sky, with the status line reading Stone, FLY, light:on">
 </p>
+
+https://github.com/user-attachments/assets/8fea52af-f252-462d-a00b-4c536811b48e
+
+Straight from kitty: pillar up three stone blocks by jumping and placing under your feet,
+dig back down through them into a cellar, look up the shaft, then fly out and switch the
+sun off and on again.
 
 ---
 
@@ -103,8 +109,8 @@ Requires **Go 1.24+** and a **truecolor terminal** ([kitty](https://sw.kovidgoya
 ## 🧪 Development
 
 ```bash
-make test     # 51 tests across 8 packages, all headless (no terminal needed)
-make bench    # render benchmarks — assert 0 allocs/op
+make test     # 50 tests across 7 packages, all headless (no terminal needed)
+make bench    # render benchmarks — report allocs/op, which must read 0
 make vet      # go vet
 make fmt      # gofmt
 ```
