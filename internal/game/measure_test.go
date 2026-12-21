@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -21,8 +22,14 @@ import (
 type countingTty struct {
 	cols, rows int
 	written    atomic.Int64
-	done       chan struct{}
-	once       sync.Once
+
+	// cellPxW and cellPxH, when set, are the cell size in pixels that
+	// WindowSize reports (0: the terminal reports none). writeDelay makes
+	// every write take that long, like a terminal that is slow to read.
+	cellPxW, cellPxH atomic.Int64
+	writeDelay       atomic.Int64 // ns
+	done             chan struct{}
+	once             sync.Once
 
 	capturing bool
 	mu        sync.Mutex
@@ -40,7 +47,8 @@ func (t *countingTty) Close() error        { return t.Drain() }
 func (t *countingTty) NotifyResize(func()) {}
 
 func (t *countingTty) WindowSize() (tcell.WindowSize, error) {
-	return tcell.WindowSize{Width: t.cols, Height: t.rows}, nil
+	w, h := int(t.cellPxW.Load()), int(t.cellPxH.Load())
+	return tcell.WindowSize{Width: t.cols, Height: t.rows, PixelWidth: w * t.cols, PixelHeight: h * t.rows}, nil
 }
 
 // Read blocks until the screen shuts down: there is no input.
@@ -50,6 +58,9 @@ func (t *countingTty) Read([]byte) (int, error) {
 }
 
 func (t *countingTty) Write(p []byte) (int, error) {
+	if d := t.writeDelay.Load(); d > 0 {
+		time.Sleep(time.Duration(d))
+	}
 	t.written.Add(int64(len(p)))
 	if t.capturing {
 		t.mu.Lock()

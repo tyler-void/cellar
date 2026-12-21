@@ -61,12 +61,7 @@ func (g *Game) Run() {
 		physics.Step(g.world, g.body, intent, g.cam.Yaw, dt)
 		g.cam.Pos = g.body.Eye()
 		g.recomputeTarget()
-		// The scaler sees the whole render(), the write to the terminal
-		// included: a slow terminal shows up only there (D-010).
-		t0 := time.Now()
-		g.render()
-		g.frameMs = float64(time.Since(t0).Microseconds()) / 1000
-		g.scaler.Observe(time.Since(start).Seconds(), g.frameMs, g.sceneMs)
+		g.renderFrame(time.Since(start).Seconds())
 		<-ticker.C
 	}
 }
@@ -117,6 +112,17 @@ func (g *Game) updateAspect() {
 	}
 	gx, gy := g.buf.Glyph().Size()
 	g.buf.PixelAspect = (cellW / float64(gx)) / (cellH / float64(gy))
+}
+
+// renderFrame renders one frame and gives its time to the scaler: the
+// whole render(), the write to the terminal included, because a slow
+// terminal shows up only there (D-010), and its scene share. now is the game
+// time in seconds.
+func (g *Game) renderFrame(now float64) {
+	t0 := time.Now()
+	g.render()
+	g.frameMs = float64(time.Since(t0).Microseconds()) / 1000
+	g.scaler.Observe(now, g.frameMs, g.sceneMs)
 }
 
 // render runs the full pass order. The scene (raycast, meshes, selection)
