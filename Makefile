@@ -29,7 +29,7 @@ web:
 	GOOS=js GOARCH=wasm go build -trimpath -ldflags='-s -w' -o $(WEB)/cellar.wasm .
 	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" $(WEB)/
 	cp web/index.html web/cellar.js web/cellar.css $(WEB)/
-	cp docs/cellar.png $(WEB)/poster.png
+	go run ./scripts/poster -o $(WEB)/poster.png
 	if [ -f media-src/cellar.mp4 ]; then cp media-src/cellar.mp4 $(WEB)/; fi
 
 # Build the browser version and serve it on http://localhost:8080/.
