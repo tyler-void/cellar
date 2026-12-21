@@ -31,6 +31,11 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # The browser build (spec 003 FR-15): the same program for js/wasm, and
+      # the page bundle around it, so neither can break unnoticed.
+      - name: Build for the browser (GOOS=js GOARCH=wasm)
+        run: make web
+
       - name: Test
         run: go test ./...
 
