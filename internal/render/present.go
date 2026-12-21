@@ -20,17 +20,23 @@ type Presenter interface {
 
 // Presenter modes for NewPresenter.
 const (
-	PresentAuto  = "auto"  // ansi when the screen has a tty, else tcell
+	PresentAuto  = "auto"  // ansi on a true-colour tty, else tcell
 	PresentANSI  = "ansi"  // own encoder, written straight to the tty
 	PresentTcell = "tcell" // SetContent + Show
 )
 
+// trueColor is the colour count tcell reports for a 24-bit terminal.
+const trueColor = 1 << 24
+
 // NewPresenter picks a presenter for scr. The ANSI presenter needs the
-// screen's tty (Screen.Tty); without one, or in "tcell" mode, the tcell
-// presenter is used. tol is the ANSI presenter's colour tolerance (0 =
-// lossless; see ansiPresenter).
+// screen's tty (Screen.Tty) and always sends 24-bit colour, so in auto mode it
+// is used only when tcell reports a true-colour terminal (Colors() >= 1<<24);
+// otherwise tcell draws, and maps the colours down to what the terminal has.
+// "ansi" forces the encoder whenever there is a tty; "tcell" always uses
+// tcell. tol is the ANSI presenter's colour tolerance (0 = lossless; see
+// ansiPresenter).
 func NewPresenter(scr tcell.Screen, mode string, tol int) Presenter {
-	if mode != PresentTcell {
+	if mode == PresentANSI || (mode != PresentTcell && scr.Colors() >= trueColor) {
 		if tty, ok := scr.Tty(); ok && tty != nil {
 			return newANSIPresenter(tty, tol)
 		}

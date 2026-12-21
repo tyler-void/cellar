@@ -73,8 +73,14 @@ func (t *countingTty) take() []byte {
 // set, the tty keeps every byte written once the game exists.
 func newTtyGame(tb testing.TB, cols, rows int, opt Options, capture bool) (*Game, *countingTty) {
 	tb.Helper()
-	tb.Setenv("COLORTERM", "truecolor")
-	ti, err := tcell.LookupTerminfo("xterm-kitty")
+	return newTermGame(tb, "xterm-kitty", "truecolor", cols, rows, opt, capture)
+}
+
+// newTermGame is newTtyGame for any terminfo name and $COLORTERM value.
+func newTermGame(tb testing.TB, term, colorterm string, cols, rows int, opt Options, capture bool) (*Game, *countingTty) {
+	tb.Helper()
+	tb.Setenv("COLORTERM", colorterm)
+	ti, err := tcell.LookupTerminfo(term)
 	if err != nil {
 		tb.Fatalf("terminfo: %v", err)
 	}

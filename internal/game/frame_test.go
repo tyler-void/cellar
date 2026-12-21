@@ -1,6 +1,7 @@
 package game
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/tyler-void/cellar/internal/render"
@@ -115,6 +116,52 @@ func TestANSIBytes(t *testing.T) {
 	t.Logf("60 turning frames: ansi %d B, tcell %d B, ratio %.2f", ansi, tc, float64(tc)/float64(ansi))
 	if float64(tc) < 1.5*float64(ansi) {
 		t.Fatalf("ansi %d B is not 1.5x below tcell %d B", ansi, tc)
+	}
+}
+
+// TestAuto256Colour: in auto mode on a 256-colour terminal (xterm-256color,
+// no COLORTERM) the game must not send 24-bit colour. The ANSI encoder always
+// does, so auto has to pick tcell there, which maps colours down.
+func TestAuto256Colour(t *testing.T) {
+	g, tty := newTermGame(t, "xterm-256color", "", 120, 40, Options{}, true)
+	if n := g.scr.Colors(); n >= 1<<24 {
+		t.Fatalf("test terminal reports %d colours; it should be a 256-colour one", n)
+	}
+	tty.take()
+	for i := 0; i < 5; i++ {
+		g.cam.Yaw += g.turnSpeed
+		g.recomputeTarget()
+		g.render()
+	}
+	out := tty.take()
+	if len(out) == 0 {
+		t.Fatal("nothing was drawn")
+	}
+	for _, rgb := range [][]byte{[]byte("38;2;"), []byte("48;2;")} {
+		if i := bytes.Index(out, rgb); i >= 0 {
+			t.Fatalf("auto mode sent 24-bit colour %q to a 256-colour terminal at byte %d", rgb, i)
+		}
+	}
+}
+
+// TestPresenterChoice: auto picks the ANSI encoder (24-bit SGR) on a
+// true-colour terminal, and "-present ansi" forces it even on a 256-colour one.
+func TestPresenterChoice(t *testing.T) {
+	for _, tc := range []struct {
+		name, term, colorterm, present string
+	}{
+		{"auto on true colour", "xterm-kitty", "truecolor", render.PresentAuto},
+		{"forced ansi on 256 colours", "xterm-256color", "", render.PresentANSI},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, tty := newTermGame(t, tc.term, tc.colorterm, 40, 10, Options{Present: tc.present}, true)
+			tty.take()
+			g.cam.Yaw += 0.5
+			g.render()
+			if !bytes.Contains(tty.take(), []byte("38;2;")) {
+				t.Fatal("expected the ANSI encoder's 24-bit SGR")
+			}
+		})
 	}
 }
 

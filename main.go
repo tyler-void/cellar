@@ -8,7 +8,7 @@
 // Flags:
 //
 //	-present auto|ansi|tcell  how frames reach the terminal (default auto:
-//	                          ansi when there is a tty, else tcell)
+//	                          ansi on a true-colour tty, else tcell)
 //	-tol N                    ansi only: skip a cell while every colour
 //	                          channel is within N of what is on screen
 //	                          (default 0, lossless)
