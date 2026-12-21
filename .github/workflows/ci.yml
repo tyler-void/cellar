@@ -34,5 +34,7 @@ jobs:
       - name: Test
         run: go test ./...
 
-      - name: Benchmarks (allocation guard)
-        run: go test ./internal/render/ -bench=. -benchmem -run='^$'
+      # Reports only: nothing here fails on a high allocs/op or B/frame.
+      # Spec 003 FR-11 adds a test that does.
+      - name: Benchmarks (report allocations and bytes per frame)
+        run: go test ./internal/render/ ./internal/game/ -bench=. -benchmem -run='^$'

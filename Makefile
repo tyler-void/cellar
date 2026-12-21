@@ -10,7 +10,7 @@ test:
 	go test ./...
 
 bench:
-	go test ./internal/render/ -bench=. -benchmem -run=^$$
+	go test ./internal/render/ ./internal/game/ -bench=. -benchmem -run=^$$
 
 vet:
 	go vet ./...
