@@ -4,8 +4,6 @@ import (
 	"math"
 	"testing"
 
-	"github.com/gdamore/tcell/v2"
-
 	"github.com/tyler-void/cellar/internal/geom"
 )
 
@@ -45,26 +43,5 @@ func TestResizeReusesCapacity(t *testing.T) {
 	b.Resize(80, 20) // smaller: must not reallocate
 	if cap(b.Color) != c0 {
 		t.Fatal("resize down should reuse the existing backing array")
-	}
-}
-
-// BenchmarkClearPresent times Present on a frame that never changes, on a
-// simulation screen with no HUD: every cell takes the skip branch, so it
-// reads 0 allocs/op. It does not cover changed cells, HUD cells or Show; the
-// whole frame is measured by game.BenchmarkRenderFull.
-func BenchmarkClearPresent(b *testing.B) {
-	scr := tcell.NewSimulationScreen("")
-	if err := scr.Init(); err != nil {
-		b.Fatal(err)
-	}
-	defer scr.Fini()
-	scr.SetSize(120, 40)
-	buf := NewBuffer(120, 40)
-
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		buf.Clear(Sky)
-		buf.Present(scr)
 	}
 }

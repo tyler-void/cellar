@@ -3,8 +3,6 @@ package render
 import (
 	"math"
 
-	"github.com/gdamore/tcell/v2"
-
 	"github.com/tyler-void/cellar/internal/geom"
 )
 
@@ -15,37 +13,30 @@ const upperHalfBlock = '▀'
 
 var infDepth = float32(math.Inf(1))
 
+// Cell is one terminal cell as it should finally look. A scene cell has Rune
+// 0: it shows two pixels, Fg on top and Bg below, and the presenter picks the
+// glyph (half-block, the swapped half-block, a space or a full block, which
+// all look the same). An overlay cell (the HUD) shows Rune in Fg on Bg.
+type Cell struct {
+	Rune   rune
+	Fg, Bg geom.RGB
+	Bold   bool
+}
+
 // Buffer is the shared render target. Color and Depth are flat slices indexed
 // y*W+x, allocated once and reused every frame (only Resize reallocates). Depth
 // holds perpendicular (camera-Z) distance; smaller is nearer.
+//
+// The overlay holds the HUD, one Cell per terminal cell (Rune 0 = nothing).
+// Clear empties it, the HUD writes it, and a presenter resolves each cell once
+// with Cell, so text that moves or disappears needs no special handling
+// (spec 003 FR-8).
 type Buffer struct {
 	W, H  int // pixel dimensions; H == rows*2
 	Color []geom.RGB
 	Depth []float32
 
-	// prev holds the colors last pushed to the screen, so Present can skip
-	// cells that did not change. tcell's SetContent allocates internally on
-	// every call, so skipping unchanged cells makes motion pay only for cells
-	// that actually changed. Cells the HUD touched are repainted every frame
-	// even when still, so an idle frame is not free: see
-	// game.BenchmarkRenderFull and spec 003 F-4.
-	prev []geom.RGB
-	full bool // force a full redraw on the next Present (after resize)
-
-	// touched marks terminal cells (cy*W+cx) that something other than Present
-	// drew over, such as the HUD. Present repaints them from the scene even when
-	// their colors did not change, so an overlay that moves or disappears never
-	// leaves stale text behind.
-	touched []bool
-}
-
-// Touch marks the terminal cell (cx, cy) as overwritten outside Present, so the
-// next Present repaints it. Out-of-range cells are ignored.
-func (b *Buffer) Touch(cx, cy int) {
-	if cx < 0 || cx >= b.W || cy < 0 || cy >= b.H/2 {
-		return
-	}
-	b.touched[cy*b.W+cx] = true
+	overlay []Cell // cy*W+cx
 }
 
 // NewBuffer creates a buffer sized for a cols×rows terminal.
@@ -54,6 +45,10 @@ func NewBuffer(cols, rows int) *Buffer {
 	b.Resize(cols, rows)
 	return b
 }
+
+// Cols and Rows give the size in terminal cells.
+func (b *Buffer) Cols() int { return b.W }
+func (b *Buffer) Rows() int { return b.H / 2 }
 
 // Resize (re)sizes the buffer to cols×rows terminal cells. This is the only
 // method that allocates; it reuses the existing backing array when it is large
@@ -71,22 +66,20 @@ func (b *Buffer) Resize(cols, rows int) {
 	if cap(b.Color) < n {
 		b.Color = make([]geom.RGB, n)
 		b.Depth = make([]float32, n)
-		b.prev = make([]geom.RGB, n)
 	} else {
 		b.Color = b.Color[:n]
 		b.Depth = b.Depth[:n]
-		b.prev = b.prev[:n]
 	}
-	if cells := cols * rows; cap(b.touched) < cells {
-		b.touched = make([]bool, cells)
+	if cells := cols * rows; cap(b.overlay) < cells {
+		b.overlay = make([]Cell, cells)
 	} else {
-		b.touched = b.touched[:cells]
+		b.overlay = b.overlay[:cells]
+		clear(b.overlay)
 	}
-	b.full = true // dimensions changed: redraw everything next Present
 }
 
-// Clear resets every pixel to sky and every depth to +Inf. The range loops
-// lower to a fast memset and allocate nothing.
+// Clear resets every pixel to sky, every depth to +Inf and empties the
+// overlay. The loops lower to fast memsets and allocate nothing.
 func (b *Buffer) Clear(sky geom.RGB) {
 	for i := range b.Color {
 		b.Color[i] = sky
@@ -94,6 +87,7 @@ func (b *Buffer) Clear(sky geom.RGB) {
 	for i := range b.Depth {
 		b.Depth[i] = infDepth
 	}
+	clear(b.overlay)
 }
 
 // TestSet writes color c at pixel (x,y) iff depth z is nearer than what is
@@ -109,31 +103,20 @@ func (b *Buffer) TestSet(x, y int, z float32, c geom.RGB) {
 	}
 }
 
-// Present packs vertical pixel pairs into terminal cells and pushes them to the
-// screen. tcell diffs against its own previous frame, so only changed cells are
-// actually written to the terminal.
-func (b *Buffer) Present(scr tcell.Screen) {
-	rows := b.H / 2
-	for cy := 0; cy < rows; cy++ {
-		topRow := (2 * cy) * b.W
-		botRow := (2*cy + 1) * b.W
-		for cx := 0; cx < b.W; cx++ {
-			ti := topRow + cx
-			bi := botRow + cx
-			top := b.Color[ti]
-			bot := b.Color[bi]
-			ci := cy*b.W + cx
-			if !b.full && !b.touched[ci] && b.prev[ti] == top && b.prev[bi] == bot {
-				continue // unchanged cell: skip the allocating SetContent
-			}
-			b.touched[ci] = false
-			b.prev[ti] = top
-			b.prev[bi] = bot
-			st := tcell.StyleDefault.
-				Foreground(tcell.NewRGBColor(int32(top.R), int32(top.G), int32(top.B))).
-				Background(tcell.NewRGBColor(int32(bot.R), int32(bot.G), int32(bot.B)))
-			scr.SetContent(cx, cy, upperHalfBlock, nil, st)
-		}
+// SetOverlay puts rune r in fg on bg, optionally bold, over terminal cell
+// (cx, cy) for this frame. r must not be 0. Out-of-range cells are ignored.
+func (b *Buffer) SetOverlay(cx, cy int, r rune, fg, bg geom.RGB, bold bool) {
+	if cx < 0 || cx >= b.W || cy < 0 || cy >= b.H/2 || r == 0 {
+		return
 	}
-	b.full = false
+	b.overlay[cy*b.W+cx] = Cell{Rune: r, Fg: fg, Bg: bg, Bold: bold}
+}
+
+// Cell resolves terminal cell (cx, cy): the overlay if one is set, otherwise
+// the scene's two pixels. The cell must be in range.
+func (b *Buffer) Cell(cx, cy int) Cell {
+	if o := b.overlay[cy*b.W+cx]; o.Rune != 0 {
+		return o
+	}
+	return Cell{Fg: b.Color[2*cy*b.W+cx], Bg: b.Color[(2*cy+1)*b.W+cx]}
 }

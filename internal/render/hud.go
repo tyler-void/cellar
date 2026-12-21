@@ -1,19 +1,27 @@
 package render
 
 import (
-	"strconv"
-
-	"github.com/gdamore/tcell/v2"
-
 	"github.com/tyler-void/cellar/internal/geom"
 	"github.com/tyler-void/cellar/internal/world"
 )
 
-var helpLines = []string{
+var helpLines = [...]string{
 	"WASD move  SPACE jump/up  C down  Arrows look",
 	"F/Enter break  R place  Q/E or 1-9 select",
 	"G walk/fly  L lighting  H help  ESC quit",
 }
+
+// HUD colours. They are the RGB values tcell gives its named colours Yellow,
+// Gray and White, on black, the default background of kitty, the test
+// terminal. Before spec 003 FR-8 the HUD used the terminal's own palette
+// and default background; now every cell carries explicit RGB, so both
+// presenters draw it the same way.
+var (
+	hudYellow = geom.RGB{R: 255, G: 255, B: 0}
+	hudGray   = geom.RGB{R: 128, G: 128, B: 128}
+	hudWhite  = geom.RGB{R: 255, G: 255, B: 255}
+	hudBack   = geom.RGB{}
+)
 
 // HUDState is the per-frame overlay state.
 type HUDState struct {
@@ -25,74 +33,83 @@ type HUDState struct {
 	ShowHelp bool
 }
 
-// pen draws HUD cells and marks each one in the buffer, so the next Present
-// repaints it from the scene before the HUD draws again.
-type pen struct {
-	scr tcell.Screen
-	b   *Buffer
-}
-
-func (p pen) set(x, y int, r rune, st tcell.Style) {
-	p.scr.SetContent(x, y, r, nil, st)
-	p.b.Touch(x, y)
-}
-
-// RenderHUD draws the flat overlay directly to terminal cells after the 3D scene
-// has been presented, so it always sits on top (Pass D). Every cell it draws is
-// marked in b, so text that moves or disappears is cleared on the next frame.
-func RenderHUD(scr tcell.Screen, b *Buffer, st HUDState) {
-	p := pen{scr: scr, b: b}
-	w, h := scr.Size()
-	if w == 0 || h == 0 {
-		return
-	}
+// RenderHUD writes the flat overlay into b's overlay layer (Pass D). The
+// presenter puts it on top of the scene; cells the HUD stops drawing go back
+// to the scene by themselves on the next frame. It allocates nothing: no
+// strings are built, numbers are written digit by digit.
+func RenderHUD(b *Buffer, st HUDState) {
+	w, h := b.Cols(), b.Rows()
 	cx, cy := w/2, h/2
 
 	// Two-state aiming cursor: bright brackets when a block is targeted,
 	// a dim dot when nothing is in reach.
 	if st.Targeted {
-		bright := tcell.StyleDefault.Foreground(tcell.ColorYellow).Bold(true)
-		p.set(cx-1, cy, '[', bright)
-		p.set(cx, cy, '+', bright)
-		p.set(cx+1, cy, ']', bright)
+		b.SetOverlay(cx-1, cy, '[', hudYellow, hudBack, true)
+		b.SetOverlay(cx, cy, '+', hudYellow, hudBack, true)
+		b.SetOverlay(cx+1, cy, ']', hudYellow, hudBack, true)
 	} else {
-		dim := tcell.StyleDefault.Foreground(tcell.ColorGray)
-		p.set(cx, cy, '·', dim)
+		b.SetOverlay(cx, cy, '·', hudGray, hudBack, false)
 	}
 
 	// Selected-block swatch + status line (mode, lighting, position).
 	col := BlockColor(st.Selected)
-	swatch := tcell.StyleDefault.Background(tcell.NewRGBColor(int32(col.R), int32(col.G), int32(col.B)))
-	label := tcell.StyleDefault.Foreground(tcell.ColorWhite)
-	p.set(1, h-1, ' ', swatch)
-	p.set(2, h-1, ' ', swatch)
+	b.SetOverlay(1, h-1, ' ', hudWhite, col, false)
+	b.SetOverlay(2, h-1, ' ', hudWhite, col, false)
 
-	mode := "WALK"
+	x := drawString(b, 4, h-1, st.Selected.Name(), hudWhite)
+	x = drawString(b, x, h-1, "  [", hudWhite)
 	if st.Flying {
-		mode = "FLY"
+		x = drawString(b, x, h-1, "FLY", hudWhite)
+	} else {
+		x = drawString(b, x, h-1, "WALK", hudWhite)
 	}
-	lit := "off"
+	x = drawString(b, x, h-1, "]  light:", hudWhite)
 	if st.Lit {
-		lit = "on"
+		x = drawString(b, x, h-1, "on", hudWhite)
+	} else {
+		x = drawString(b, x, h-1, "off", hudWhite)
 	}
-	status := st.Selected.Name() + "  [" + mode + "]  light:" + lit + "  " +
-		itoa(st.Pos.X) + "," + itoa(st.Pos.Y) + "," + itoa(st.Pos.Z)
-	drawString(p, 4, h-1, status, label)
+	x = drawString(b, x, h-1, "  ", hudWhite)
+	x = drawInt(b, x, h-1, int(st.Pos.X), hudWhite)
+	x = drawString(b, x, h-1, ",", hudWhite)
+	x = drawInt(b, x, h-1, int(st.Pos.Y), hudWhite)
+	x = drawString(b, x, h-1, ",", hudWhite)
+	drawInt(b, x, h-1, int(st.Pos.Z), hudWhite)
 
 	if st.ShowHelp {
-		hint := tcell.StyleDefault.Foreground(tcell.ColorYellow)
 		for i, line := range helpLines {
-			drawString(p, 1, i, line, hint)
+			drawString(b, 1, i, line, hudYellow)
 		}
 	} else {
-		drawString(p, 1, 0, "H: help", tcell.StyleDefault.Foreground(tcell.ColorGray))
+		drawString(b, 1, 0, "H: help", hudGray)
 	}
 }
 
-func itoa(f float64) string { return strconv.Itoa(int(f)) }
-
-func drawString(p pen, x, y int, s string, st tcell.Style) {
-	for i, r := range s {
-		p.set(x+i, y, r, st)
+// drawString writes s from (x, y), one cell per rune, and returns the column
+// after it.
+func drawString(b *Buffer, x, y int, s string, fg geom.RGB) int {
+	for _, r := range s {
+		b.SetOverlay(x, y, r, fg, hudBack, false)
+		x++
 	}
+	return x
+}
+
+// drawInt writes v in decimal from (x, y) and returns the column after it.
+// int(f) truncates toward zero, as strconv.Itoa(int(f)) did before.
+func drawInt(b *Buffer, x, y, v int, fg geom.RGB) int {
+	if v < 0 {
+		b.SetOverlay(x, y, '-', fg, hudBack, false)
+		x++
+		v = -v
+	}
+	div := 1
+	for v/div >= 10 {
+		div *= 10
+	}
+	for ; div > 0; div /= 10 {
+		b.SetOverlay(x, y, rune('0'+v/div%10), fg, hudBack, false)
+		x++
+	}
+	return x
 }

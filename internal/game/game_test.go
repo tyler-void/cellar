@@ -17,7 +17,7 @@ func newSimGame(t *testing.T) (*Game, tcell.SimulationScreen) {
 		t.Fatalf("sim screen init: %v", err)
 	}
 	scr.SetSize(120, 40)
-	return New(scr, 120, 40), scr
+	return New(scr, 120, 40, Options{}), scr
 }
 
 func step(g *Game, n int) {

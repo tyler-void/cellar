@@ -69,7 +69,6 @@ func (g *Game) Run() {
 func (g *Game) handle(ev tcell.Event, intent *physics.Intent) bool {
 	switch e := ev.(type) {
 	case *tcell.EventResize:
-		g.scr.Sync()
 		cols, rows := g.scr.Size()
 		g.resize(cols, rows)
 	case *tcell.EventKey:
@@ -79,13 +78,16 @@ func (g *Game) handle(ev tcell.Event, intent *physics.Intent) bool {
 	return false
 }
 
-// resize sizes the frame to cols×rows terminal cells.
+// resize sizes the frame to cols×rows terminal cells and makes the next
+// frame a full redraw.
 func (g *Game) resize(cols, rows int) {
 	g.buf.Resize(cols, rows)
+	g.pres.Invalidate()
 }
 
-// render runs the full pass order into the shared buffer, presents it, then
-// draws the HUD on top.
+// render runs the full pass order into the shared buffer: the scene, then the
+// HUD into the buffer's overlay, then the presenter puts the result on the
+// terminal.
 func (g *Game) render() {
 	g.buf.Clear(render.Sky)
 	g.pool.RenderWorld(g.buf, g.world, g.cam, g.sun, g.lit)
@@ -94,8 +96,7 @@ func (g *Game) render() {
 	}
 	render.RenderHeld(g.buf, g.heldMesh, render.BlockColor(g.selected), g.cam, g.sun, g.lit)
 	render.RenderSelection(g.buf, g.target, g.cam)
-	g.buf.Present(g.scr)
-	render.RenderHUD(g.scr, g.buf, render.HUDState{
+	render.RenderHUD(g.buf, render.HUDState{
 		Selected: g.selected,
 		Targeted: g.target.OK,
 		Flying:   g.body.Mode == physics.Fly,
@@ -103,5 +104,5 @@ func (g *Game) render() {
 		Pos:      g.cam.Pos,
 		ShowHelp: g.showHelp,
 	})
-	g.scr.Show()
+	g.pres.Present(g.buf)
 }

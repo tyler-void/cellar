@@ -23,6 +23,7 @@ type Game struct {
 	body   *physics.Body
 	buf    *render.Buffer
 	pool   *render.Pool
+	pres   render.Presenter
 	sun    render.Sun
 	target world.Hit
 
@@ -37,9 +38,15 @@ type Game struct {
 	showHelp  bool
 }
 
+// Options choose how frames reach the terminal. The zero value is the default.
+type Options struct {
+	Present string // render.PresentAuto (""), PresentANSI or PresentTcell
+	Tol     int    // ANSI presenter colour tolerance; 0 is lossless
+}
+
 // New builds a game with a freshly generated world sized to the terminal. The
 // player spawns above the surface in walking mode under a fixed sun.
-func New(scr tcell.Screen, cols, rows int) *Game {
+func New(scr tcell.Screen, cols, rows int, opt Options) *Game {
 	w := world.New(64, 32, 64)
 	spawnY := world.Generate(w)
 
@@ -57,6 +64,7 @@ func New(scr tcell.Screen, cols, rows int) *Game {
 		body:      body,
 		buf:       render.NewBuffer(cols, rows),
 		pool:      render.NewPool(runtime.GOMAXPROCS(0)),
+		pres:      render.NewPresenter(scr, opt.Present, opt.Tol),
 		sun:       render.DefaultSun(),
 		selected:  world.Placeable[0],
 		selSlot:   0,
@@ -79,8 +87,12 @@ func New(scr tcell.Screen, cols, rows int) *Game {
 	return g
 }
 
-// Close stops the render workers. The game must not render afterwards.
-func (g *Game) Close() { g.pool.Close() }
+// Close stops the render workers and hands the terminal back to tcell. The
+// game must not render afterwards.
+func (g *Game) Close() {
+	g.pool.Close()
+	g.pres.Close()
+}
 
 func surfaceTop(w *world.World, x, z int) int {
 	for y := w.SY - 1; y >= 0; y-- {

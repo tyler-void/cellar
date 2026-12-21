@@ -2,6 +2,7 @@ package game
 
 import (
 	"io"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,15 +12,20 @@ import (
 	"github.com/tyler-void/cellar/internal/render"
 )
 
-// countingTty is a tcell.Tty with no terminal behind it. It discards what tcell
-// writes and counts the bytes, so the whole output path (Present, the HUD and
-// Show) runs as it does in a real terminal and can be measured headlessly. The
-// simulation screen cannot do this: it never encodes escape sequences.
+// countingTty is a tcell.Tty with no terminal behind it. It counts the bytes
+// written and, when capturing, keeps them, so the whole output path (the
+// presenter, and tcell's Show for the tcell presenter) runs as it does in a
+// real terminal and can be measured and decoded headlessly. The simulation
+// screen cannot do this: it never encodes escape sequences.
 type countingTty struct {
 	cols, rows int
 	written    atomic.Int64
 	done       chan struct{}
 	once       sync.Once
+
+	capturing bool
+	mu        sync.Mutex
+	captured  []byte
 }
 
 func newCountingTty(cols, rows int) *countingTty {
@@ -44,75 +50,97 @@ func (t *countingTty) Read([]byte) (int, error) {
 
 func (t *countingTty) Write(p []byte) (int, error) {
 	t.written.Add(int64(len(p)))
+	if t.capturing {
+		t.mu.Lock()
+		t.captured = append(t.captured, p...)
+		t.mu.Unlock()
+	}
 	return len(p), nil
 }
 
-// newTtyGame builds a game on a real terminfo screen (xterm-kitty, truecolor)
-// backed by a countingTty, and lets the player land so every frame afterwards
-// is steady state.
-func newTtyGame(b *testing.B, cols, rows int) (*Game, *countingTty) {
-	b.Helper()
-	b.Setenv("COLORTERM", "truecolor")
+// take returns the bytes captured since the last call.
+func (t *countingTty) take() []byte {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	p := t.captured
+	t.captured = nil
+	return p
+}
+
+// newTtyGame builds a game the way main does: a terminfo screen (xterm-kitty,
+// true colour) on a GuardedTty, here over a countingTty instead of /dev/tty.
+// The player lands first, so later frames are steady state. When capture is
+// set, the tty keeps every byte written once the game exists.
+func newTtyGame(tb testing.TB, cols, rows int, opt Options, capture bool) (*Game, *countingTty) {
+	tb.Helper()
+	tb.Setenv("COLORTERM", "truecolor")
 	ti, err := tcell.LookupTerminfo("xterm-kitty")
 	if err != nil {
-		b.Fatalf("terminfo: %v", err)
+		tb.Fatalf("terminfo: %v", err)
 	}
 	tty := newCountingTty(cols, rows)
-	scr, err := tcell.NewTerminfoScreenFromTtyTerminfo(tty, ti)
+	guard := render.NewGuardedTty(tty)
+	scr, err := tcell.NewTerminfoScreenFromTtyTerminfo(guard, ti)
 	if err != nil {
-		b.Fatalf("screen: %v", err)
+		tb.Fatalf("screen: %v", err)
 	}
 	if err := scr.Init(); err != nil {
-		b.Fatalf("init: %v", err)
+		tb.Fatalf("init: %v", err)
 	}
-	b.Cleanup(scr.Fini)
+	tb.Cleanup(func() {
+		guard.SetMuted(false)
+		scr.Fini()
+	})
 	if w, h := scr.Size(); w != cols || h != rows {
-		b.Fatalf("screen is %dx%d, want %dx%d", w, h, cols, rows)
+		tb.Fatalf("screen is %dx%d, want %dx%d", w, h, cols, rows)
 	}
-	g := New(scr, cols, rows)
+	g := New(scr, cols, rows, opt)
+	tb.Cleanup(g.Close)
+	tty.capturing = capture
 	step(g, 180)
 	g.recomputeTarget()
 	return g, tty
 }
 
 // BenchmarkRenderFull measures one whole frame, g.render(), as the game loop
-// runs it: clear, raycast, meshes, selection, Present, HUD and Show into a
+// runs it: clear, raycast, meshes, selection, HUD and the presenter, into a
 // terminal. "idle" is a still view; "turning" turns right one step a frame,
 // as holding an arrow key does. It reports heap allocations and the bytes
-// written to the terminal per frame. It only reports: nothing here fails on a
-// high number (spec 003 FR-11 adds that gate).
+// written to the terminal per frame, for each presenter (spec 003 FR-14).
 func BenchmarkRenderFull(b *testing.B) {
-	for _, tc := range []struct {
-		name string
-		turn bool
-	}{
-		{"idle/120x80px", false},
-		{"turning/120x80px", true},
-	} {
-		b.Run(tc.name, func(b *testing.B) {
-			g, tty := newTtyGame(b, 120, 40)
-			g.render()
-			g.render()
-			tty.written.Store(0)
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				if tc.turn {
-					g.cam.Yaw += g.turnSpeed
-					g.recomputeTarget()
-				}
+	for _, pres := range []string{render.PresentANSI, render.PresentTcell} {
+		for _, tc := range []struct {
+			name string
+			turn bool
+		}{
+			{"idle", false},
+			{"turning", true},
+		} {
+			b.Run(pres+"/"+tc.name+"/120x80px", func(b *testing.B) {
+				g, tty := newTtyGame(b, 120, 40, Options{Present: pres}, false)
 				g.render()
-			}
-			b.StopTimer()
-			b.ReportMetric(float64(tty.written.Load())/float64(b.N), "B/frame")
-		})
+				g.render()
+				tty.written.Store(0)
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					if tc.turn {
+						g.cam.Yaw += g.turnSpeed
+						g.recomputeTarget()
+					}
+					g.render()
+				}
+				b.StopTimer()
+				b.ReportMetric(float64(tty.written.Load())/float64(b.N), "B/frame")
+			})
+		}
 	}
 }
 
-// BenchmarkWorldFrame times the lit raycast (Clear + RenderWorld) on the
-// generated world from the spawn view, which costs more than the flat wall in
-// render.BenchmarkFrame. The names carry the framebuffer size in pixels.
-func BenchmarkWorldFrame(b *testing.B) {
+// BenchmarkFrame times the lit world raycast (Clear + RenderWorld) on the
+// generated world from the spawn view, serial and split across GOMAXPROCS
+// workers. The names carry the framebuffer size in pixels (spec 003 FR-14).
+func BenchmarkFrame(b *testing.B) {
 	for _, tc := range []struct {
 		name       string
 		cols, rows int
@@ -120,17 +148,28 @@ func BenchmarkWorldFrame(b *testing.B) {
 		{"120x80px", 120, 40},
 		{"240x134px", 240, 67},
 	} {
-		b.Run(tc.name, func(b *testing.B) {
-			g, _ := newTtyGame(b, tc.cols, tc.rows)
-			if g.buf.W*g.buf.H == 0 {
-				b.Fatal("empty buffer")
+		for _, par := range []bool{false, true} {
+			name := tc.name + "/serial"
+			if par {
+				name = tc.name + "/parallel"
 			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				g.buf.Clear(render.Sky)
-				render.RenderWorld(g.buf, g.world, g.cam, g.sun, true)
-			}
-		})
+			b.Run(name, func(b *testing.B) {
+				g, _ := newTtyGame(b, tc.cols, tc.rows, Options{}, false)
+				workers := 1
+				if par {
+					workers = runtime.GOMAXPROCS(0)
+				}
+				pool := render.NewPool(workers)
+				defer pool.Close()
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					g.buf.Clear(render.Sky)
+					pool.RenderWorld(g.buf, g.world, g.cam, g.sun, true)
+				}
+				b.StopTimer()
+				b.ReportMetric(float64(workers), "workers")
+			})
+		}
 	}
 }
