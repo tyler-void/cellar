@@ -93,3 +93,30 @@ A scratch script ran headless Wayfire at 3440×1440 and kitty 0.51.1 with Tyler'
 ### R-015 · Noted, not changed
 
 kitty logs `Unsupported screen mode: 9001` and a note about modifyOtherKeys at startup: tcell's own init sequences (v2.13.10), there before this work. Harmless.
+
+## P3 (FR-15 to FR-17)
+
+### R-016 · Building for js/wasm
+
+`tcell.NewDevTty` and `NewTerminfoScreenFromTty` do not exist for `GOOS=js` (VERIFIED, `tty_unix.go` build tags), so `newScreen` and the terminal query moved to `screen_tty.go` (`!js`), and `screen_js.go` uses `tcell.NewScreen`, tcell's web screen. It starts at 80×24 (`wscreen.go` `Init`), so `main` calls `SetSize(120, 40)`; `Tty()` is nil, so the presenter is tcell's; `Colors()` is 24-bit. CI runs `make web`. Size: the wasm is 3.93 MB, 1.09 MB at gzip -9, 825 KB with brotli -q 11; the spike's 929 KB was an older, smaller program.
+
+### R-017 · The page replaces tcell.js
+
+tcell's `tcell.js` builds the screen from text spans and rebuilds the whole `<pre>` on every `show()`, listens for keys on the whole document, and loads the wasm at once. `web/cellar.js` keeps the functions the Go side calls by name (`wscreen.go` calls `drawCell` only for dirty cells, then `show`) and changes the rest:
+
+- **Thin vertical ticks.** With text spans, each cell is as wide as the font's advance, rarely a whole number of pixels, so cell edges land between pixels and the background shows through as hairlines. The page draws on a canvas instead, every cell a whole and even number of device pixels (even, so octant halves land on pixels too), and draws block characters as rectangles. In Chromium and Firefox screenshots no edge shows. INFERRED (the cause, from the spike's symptom and the arithmetic), VERIFIED (the fix, by screenshot)
+- **Focus.** Keys go to the game only from the canvas's own `keydown`; Esc blurs the canvas and shows a pause overlay; Ctrl, Alt and Meta shortcuts are left to the browser. Playwright: 0 key events reached the game after Esc.
+- **Click to load.** Before the click the page fetches only the HTML, CSS, script and poster (64 KB gzipped); `wasm_exec.js` and the wasm load after it. Playwright saw no wasm request before the click.
+- **Touch-only devices** get the video. GitHub's attachment URL plays only inside github.com (in a fresh Chromium with H.264 it failed with MEDIA_ERR_SRC_NOT_SUPPORTED and no response), and the demo mp4 is never committed, so the page plays `cellar.mp4` from beside itself (`make web` copies `media-src/cellar.mp4` when it exists) and otherwise links to the README.
+- O works in the browser too: the Go side sets `octantMasks` on the page. Auto still picks half-blocks there (FR-18).
+
+### R-018 · Measured in Chrome and Firefox
+
+Served from `web/dist` on localhost (no network delay, no compression), 120×40 cells, half-blocks, arrow presses every 33 ms for 6 s after landing:
+
+| Browser | Time to the wasm | Time to first frame | Updates/s turning |
+|---|---|---|---|
+| Chromium 160 (Playwright, headless) | 52 ms | 132 ms | 29.8 |
+| Firefox 162 (LibreWolf 162.0.1, headless) | 83 ms | 133 ms | 30.0 |
+
+Firefox: Playwright's BiDi mode reached LibreWolf but it refuses to open windows over BiDi, so a copy of the page drove itself (synthetic key events on the canvas) and posted its numbers to a local server. Updates/s is the count of `show()` calls, one per game frame that changed the screen. In headless Chromium on a loaded machine the scaler settled at 75% (15.2 ms per frame) in half-blocks and 50% (20.5 ms) in octants: the wasm is single-threaded, so the pool has no helpers, and the canvas drawing is part of the frame time the scaler sees (D-010). Over a network the wasm adds its download: 1.09 MB gzipped is about 0.9 s at 10 Mbit/s. INFERRED

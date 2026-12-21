@@ -13,6 +13,8 @@ make test         # go test ./...  (all headless)
 make bench        # go test ./internal/render/ ./internal/game/ -bench=. -benchmem -run=^$
 make vet          # go vet ./...
 make fmt          # gofmt -l -w .
+make web          # browser build: web/dist (wasm, wasm_exec.js, the page, poster)
+make play         # make web, then serve it on http://localhost:8080/
 
 go test ./internal/physics -run TestName -v                      # one test
 go test ./internal/game -bench='Frame/120x80px' -benchmem -run=^$  # one benchmark
@@ -40,6 +42,8 @@ Import graph (no cycles): `geom` and `glyph` are leaves; `world`, `camera` and `
 **Physics** (`internal/physics`). `Body` is an AABB with its position at the feet. Walk mode applies gravity, then resolves collision one axis at a time against `world.Solid`: clamp, then zero that velocity component, which gives wall sliding. Jumps happen only when grounded, and there is an unstick step plus a world-bounds clamp. Fly mode has no gravity and no collision.
 
 **Lighting** (`render/lighting.go`, `lightAt`). Ambient scaled by face axis (`ambientScale`: X 1.3, Z 0.85, Y 1.0, so faces turned away from the sun don't merge into one shade), plus Lambert `n·L` for one fixed `DefaultSun`, gated by **one** hard shadow `Cast` (`shadowBias` offset, `shadowDist` range), times voxel AO. The AO is the 0fps `vertexAO` rule at the face's four corners, bilinearly interpolated by the hit position. It is deterministic (no sampling noise). `L` toggles back to the flat `faceFactor * distFactor` path as a performance fallback. Meshes (`RenderMesh`, `meshLight` in `raster.go`) get one light value per triangle from its outward normal under the same sun and the same `ambientScale`, with no shadow ray and no AO; with `L` off they use `faceFactor` by axis.
+
+**Browser build** (spec 003 P3). `screen_tty.go` (`!js`) holds `newScreen` and the terminal query; `screen_js.go` uses tcell's web screen (no tty, so the tcell presenter; half-blocks; a fixed 120×40) and hands the page the octant table. `web/cellar.js` replaces tcell's `tcell.js` but keeps the functions tcell's web screen calls by name (`resize`, `clearScreen`, `drawCell`, `show`, …): it draws on a canvas at a whole, even number of device pixels per cell, block characters as rectangles; keys go to the game only while the canvas has focus; Esc releases focus; nothing loads before the click; touch-only devices get `cellar.mp4` from beside the page or a link to the README. CI runs `make web`.
 
 ## Invariants
 

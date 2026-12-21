@@ -58,7 +58,7 @@ magnified 2×:
 | Lighting | At each hit point: ambient light that differs by face direction, Lambert shading for the sun, one shadow ray toward it (the same DDA again), and voxel ambient occlusion using the 0fps `vertexAO` rule, interpolated across each face. There is no random sampling, so the image doesn't flicker. The cube and the held block get the same sun by face direction, without shadows or AO. |
 | AABB physics | The player is a box. Collision is resolved one axis at a time against solid blocks: clamp the position, zero that axis's velocity. That gives wall sliding. Gravity and jumps run on a fixed 30 Hz step. |
 | Parallel raycast | The rows of each frame are split into 4-row bands that worker goroutines (one per logical CPU, `GOMAXPROCS`, started once) claim from a shared counter. Every pixel runs the same code as on one thread, so the frame is bit for bit the same; a test checks that over 200 frames. |
-| Own terminal output | The HUD goes into an overlay layer of the framebuffer, and each frame is compared with what the terminal already shows, cell by cell. Changed cells are encoded into one preallocated buffer and written in one call, wrapped in synchronized output: only the colour that changed is sent, the cursor skips forward instead of jumping, and each cell uses whichever of `▀`, `▄`, a space or `█` needs the fewest colour changes. A test replays the bytes through a strict decoder and checks the picture. |
+| Own terminal output | The HUD goes into an overlay layer of the framebuffer, and each frame is compared with what the terminal already shows, cell by cell. Changed cells are encoded into one preallocated buffer and written in one call, wrapped in synchronized output: only the colour that changed is sent, the cursor skips forward instead of jumping, and each cell uses whichever glyph needs the fewest colour changes: its pattern, or the inverse pattern with the two colours swapped (`▀` or `▄` in half-blocks, any of the 256 octants in octant mode), a space or `█`. A test replays the bytes through a strict decoder and checks the picture. |
 
 ## Architecture
 
@@ -127,6 +127,7 @@ draws and maps the colours down (`-present ansi|tcell` overrides the choice).
 git clone https://github.com/tyler-void/cellar.git
 cd cellar
 go run .          # or: make run, or make build && ./cellar
+make play         # the browser version, on http://localhost:8080/
 ```
 
 You need Go 1.24 or newer and a truecolor terminal. It is tested in
@@ -165,6 +166,7 @@ make test     # all tests; none of them need a terminal
 make bench    # the benchmarks in the Performance table
 make vet      # go vet
 make fmt      # gofmt
+make web      # the browser build in web/dist (GOOS=js GOARCH=wasm)
 ```
 
 The tests cover vector maths, DDA traversal, world edits, the camera, input mapping,
