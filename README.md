@@ -1,17 +1,12 @@
 <div align="center">
 
-# 🧱 cellar
+# cellar
 
-**A first-person, Minecraft-style voxel world — rendered entirely in your terminal, in Go.**
-
-No game engine. No GPU. Just a hand-written software raycaster painting truecolor
-half-block pixels into a terminal, with real physics and ray-traced lighting.
+A first-person voxel world you can walk, build and dig in, drawn in the terminal. Written in Go.
 
 [![CI](https://github.com/tyler-void/cellar/actions/workflows/ci.yml/badge.svg)](https://github.com/tyler-void/cellar/actions/workflows/ci.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/tyler-void/cellar)](https://goreportcard.com/report/github.com/tyler-void/cellar)
 ![Go](https://img.shields.io/badge/Go-1.24%2B-00ADD8?logo=go&logoColor=white)
-![Render loop](https://img.shields.io/badge/render%20loop-0%20allocs%2Fframe-success)
-![Dependencies](https://img.shields.io/badge/dependencies-1-brightgreen)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
@@ -22,129 +17,132 @@ half-block pixels into a terminal, with real physics and ray-traced lighting.
 
 https://github.com/user-attachments/assets/8fea52af-f252-462d-a00b-4c536811b48e
 
-Straight from kitty: pillar up three stone blocks by jumping and placing under your feet,
-dig back down through them into a cellar, look up the shaft, then fly out and switch the
-sun off and on again.
+Recorded in kitty. The player jumps and places stone under their feet three times to
+build a pillar, digs back down through it into a cellar and looks up the shaft. Then
+they fly out and switch the sun off and on.
 
----
+There is no game engine and no GPU code. A software raycaster draws every frame into
+truecolor half-block characters, and the only dependency is
+[`tcell/v2`](https://github.com/gdamore/tcell) for terminal input and output.
 
-## ✨ What it does
+## Features
 
-- 🎥 **First-person 3D in a terminal** — walk through a solid, blocky world rendered with truecolor.
-- ⛏️ **Build & mine** — break and place blocks with a live aiming cursor and a block hotbar.
-- 🌍 **Gravity & collision** — a real physics body: you stand on the ground, bump into walls (and slide along them), and jump. Toggle a creative **free-fly** mode with `G`.
-- 🌅 **Ray-traced lighting** — a directional sun with **hard cast shadows** and **ambient occlusion**, computed live. Toggle with `L`.
-- ⚡ **Zero-allocation render loop** — the steady-state frame allocates **nothing** on the heap; benchmarks enforce it.
-- 📦 **One dependency** — just [`tcell/v2`](https://github.com/gdamore/tcell) for terminal I/O. Everything 3D is hand-rolled.
+- First-person view of a block world, in any truecolor terminal.
+- Break and place blocks. A cursor shows which block you're aiming at, and a hotbar picks what to place.
+- Gravity and collision: you stand on the ground, slide along walls and jump. `G` switches to free flight.
+- Sunlight with hard shadows and ambient occlusion, computed every frame. `L` turns it off.
+- A frame of normal play allocates no heap memory. The render benchmarks report this.
 
-## 🧠 How it works
-
-The interesting part. Every technique here is written from scratch.
+## How it works
 
 | Technique | What it does |
 |---|---|
-| **Voxel raycaster** (Amanatides & Woo DDA) | One ray per pixel marches the voxel grid to the first solid block. No meshing — the world is just a flat `[]byte`. Cost scales with screen size, not world size. |
-| **Half-block pixels** (`▀` + truecolor) | Each terminal cell is split into two independently-colored pixels (foreground = top, background = bottom), doubling vertical resolution. |
-| **Hybrid renderer** | The voxel world (raycast) and entities/held-item/selection (triangle rasterizer) write into **one shared color + depth buffer**, so occlusion between them is automatically correct — a mob behind a wall is hidden. |
-| **Ray-traced lighting** | At each hit: directional `n·L` shading, **one shadow ray** toward the sun (reusing the same DDA), and **voxel ambient occlusion** (the 0fps `vertexAO` rule, bilinearly interpolated per pixel). Fully deterministic → no shimmer. |
-| **AABB physics** | A swept axis-aligned box resolves collisions per axis against the voxel field (clamp + zero-velocity → wall sliding), integrated on a fixed timestep with gravity and jumping. |
-| **Zero-alloc discipline** | Flat preallocated framebuffers, a pointer-free `[]byte` world, value-typed math, and a dirty-cell present (an idle view touches the terminal *not at all*). |
+| Voxel raycaster (Amanatides & Woo DDA) | Each pixel casts one ray through the grid until it hits a solid block. The world is a flat slice of one-byte blocks, with no meshes, so the cost depends on screen size, not world size. |
+| Half-block pixels (`▀` in truecolor) | Each terminal cell holds two pixels: the foreground colour is the top one and the background colour the bottom one. That doubles the vertical resolution. |
+| Shared depth buffer | The raycast world and the rasterized triangles (the cube entity, the held block and the selection outline) write to one colour and depth buffer. Occlusion between them comes out right: the cube near spawn disappears behind a wall. |
+| Lighting | At each hit point: Lambert shading for the sun, one shadow ray toward it (the same DDA again), and voxel ambient occlusion using the 0fps `vertexAO` rule, interpolated across each face. There is no random sampling, so the image doesn't flicker. |
+| AABB physics | The player is a box. Collision is resolved one axis at a time against solid blocks: clamp the position, zero that axis's velocity. That gives wall sliding. Gravity and jumps run on a fixed 30 Hz step. |
+| No per-frame allocation | Preallocated framebuffers, a world with no pointers, maths on value types, and a present step that only redraws cells whose colours changed. A still view sends nothing to the terminal. |
 
-## 🏗️ Architecture
-
-A small set of one-way-dependent packages; the engine logic is **renderer-agnostic** (only `render` and input touch the terminal).
+## Architecture
 
 ```
-main.go            terminal setup + clean restore
+main.go            terminal setup and restore on exit
 internal/
-├── geom/          Vec3, RGB, Triangle  (pure value types)
-├── world/         flat []Block grid · terrain gen · DDA Cast · break/place
-├── camera/        first-person camera · basis vectors · per-pixel rays
-├── physics/       AABB body · gravity · per-axis voxel collision · jump · fly
-├── render/        shared framebuffer · raycaster · rasterizer · lighting · HUD
-├── entity/        non-block meshes (and the held item)
-├── input/         key → action mapping
-└── game/          state + fixed-timestep loop (input on its own goroutine)
+├── geom/          Vec3, RGB, Triangle (value types)
+├── world/         block grid, terrain, DDA Cast, break and place
+├── camera/        first-person camera, basis vectors, per-pixel rays
+├── physics/       AABB body, gravity, per-axis collision, jump, fly
+├── render/        framebuffer, raycaster, rasterizer, lighting, HUD
+├── entity/        non-block meshes, including the held block
+├── input/         key-to-action mapping
+└── game/          state and the fixed-step loop (input on its own goroutine)
 ```
 
-`geom ← world · camera · physics · render ← game` — no cycles; pure-logic packages have no terminal dependency and are tested headlessly.
+`geom` imports nothing. `world`, `camera` and `entity` import only `geom`, `physics` adds
+`world`, and `game` wires everything together. There are no cycles. Only `main`, `game`,
+`render` and `input` import tcell, so `world`, `physics`, `camera` and `geom` are tested
+without a terminal.
 
-## 📊 Performance
+## Performance
 
-Measured at the default 120×40 terminal (240×80 pixels) on a dev machine:
+Benchmarks at 120×40 cells (240×80 pixels), on a 16-thread development machine:
 
 | Benchmark | Time | Allocations |
 |---|---|---|
-| Lit world frame (clear + raycast + shadows + AO) | **~1.9 ms** | **0 B/op, 0 allocs/op** |
-| Present (pack + flush, idle) | ~45 µs | **0 allocs/op** |
+| Lit world frame (clear, raycast, shadows, AO) | about 2 ms | 0 B/op, 0 allocs/op |
+| Present (pack and flush, idle view) | about 48 µs | 0 allocs/op |
 
-That's comfortably inside the 33 ms / 30 FPS budget — the zero-allocation design keeps the GC quiet and the frame time flat over long sessions.
+A tick at 30 FPS has 33 ms, so this leaves plenty of room. With nothing allocated per
+frame, the garbage collector has nothing to do during play.
 
-## 🚀 Quick start
+## Quick start
 
 ```bash
 git clone https://github.com/tyler-void/cellar.git
 cd cellar
-go run .          # or: make run  /  make build && ./cellar
+go run .          # or: make run, or make build && ./cellar
 ```
 
-Requires **Go 1.24+** and a **truecolor terminal** ([kitty](https://sw.kovidgoyal.net/kitty/) recommended; any terminal exporting `COLORTERM=truecolor` works, others fall back to the nearest palette).
+You need Go 1.24 or newer and a truecolor terminal. It is tested in
+[kitty](https://sw.kovidgoyal.net/kitty/). Any terminal that sets `COLORTERM=truecolor`
+should work. Other terminals get the nearest palette colours.
 
-## 🎮 Controls
+## Controls
 
 | Keys | Action |
 |------|--------|
-| `W` `A` `S` `D` | move (relative to facing) |
-| `Space` | jump (walking) / ascend (flying) |
-| `C` | descend (flying) |
+| `W` `A` `S` `D` | move, relative to where you face |
+| `Space` | jump (walking) or go up (flying) |
+| `C` | go down (flying) |
 | Arrow keys | look around |
-| `F` / `Enter` | break the targeted block |
+| `F` / `Enter` | break the block you're aiming at |
 | `R` | place the selected block |
-| `Q` / `E` or `1`–`9` | select block type |
-| `G` | toggle walk / fly |
-| `L` | toggle lighting (sun + shadows) |
-| `H` / `?` | toggle help |
+| `Q` / `E` or `1`–`9` | choose a block type |
+| `G` | switch between walking and flying |
+| `L` | lighting on or off |
+| `H` / `?` | help on or off |
 | `Esc` / `Ctrl+C` | quit |
 
-## 🧪 Development
+## Development
 
 ```bash
-make test     # 50 tests across 7 packages, all headless (no terminal needed)
-make bench    # render benchmarks — report allocs/op, which must read 0
+make test     # 50 tests in 7 packages, none of them need a terminal
+make bench    # render benchmarks; check that allocs/op reads 0
 make vet      # go vet
 make fmt      # gofmt
 ```
 
-Tests cover the vector math, DDA traversal, world edits, camera, input mapping,
-**cross-pass occlusion**, **physics** (rest/slide/jump/head-bump/unstick/bounds),
-and **lighting** (shadows/directional/AO/determinism) — plus allocation benchmarks
-that guard the zero-alloc render path.
+The tests cover vector maths, DDA traversal, world edits, the camera, input mapping,
+occlusion between the raycaster and the rasterizer, physics (resting, sliding, jumping,
+hitting your head, getting unstuck, world bounds) and lighting (shadows, sun direction,
+AO, and identical output across runs). CI runs the benchmarks too, but it only prints the
+allocation counts and doesn't fail when they rise above zero.
 
-## 📐 Spec-driven
+## Design docs
 
-This project was built with [Spec Kit](https://github.com/github/spec-kit): each feature
-went **spec → plan → tasks → implement**. The full design history lives in
-[`specs/`](specs/) — requirements, the research behind each decision (with sources),
-data models, and contracts. Worth a read if you like seeing the *why* behind the code.
+Each feature was built with [Spec Kit](https://github.com/github/spec-kit): spec, then
+plan, then tasks, then code. [`specs/`](specs/) keeps the requirements, the research
+behind each decision with its sources, the data models and the contracts.
 
-## 🗺️ Honest limitations & what's next
+## Limitations and ideas
 
-This is a **proof of concept** — and a fun one. A terminal has hard ceilings a native
-window doesn't: low cell resolution, escape-sequence throughput, and no key-release
-events. So it'll never be as buttery as a GPU game, and that's fine: the terminal is
-the point, and cellar stays there. No GPU or windowed port is planned.
+A terminal has a low resolution, limited escape-sequence throughput and no key-release
+events, so movement happens once per key press or key repeat rather than while a key is
+held. cellar stays in the terminal anyway. That is the point of it, and no GPU or
+windowed port is planned.
 
-Ideas left on the table, all inside the terminal: true hold-to-move via the kitty
-keyboard protocol, a day/night cycle, world save/load, reflections / water, and global
-illumination.
+Ideas that would still fit in a terminal: hold-to-move through the kitty keyboard
+protocol, a day and night cycle, saving and loading worlds, water with reflections, and
+global illumination.
 
-## 📚 References
+## References
 
-- [Amanatides & Woo — *A Fast Voxel Traversal Algorithm*](http://www.cse.yorku.ca/~amana/research/grid.pdf) (the raycaster)
-- [0fps — *Ambient occlusion for Minecraft-like worlds*](https://0fps.net/2013/07/03/ambient-occlusion-for-minecraft-like-worlds/) (the AO rule)
-- [Gaffer on Games — *Fix Your Timestep*](https://gafferongames.com/post/fix_your_timestep/) (fixed-step physics)
-- [`tcell`](https://github.com/gdamore/tcell) — truecolor terminal I/O
+- [Amanatides & Woo, *A Fast Voxel Traversal Algorithm*](http://www.cse.yorku.ca/~amana/research/grid.pdf) (the raycaster)
+- [0fps, *Ambient occlusion for Minecraft-like worlds*](https://0fps.net/2013/07/03/ambient-occlusion-for-minecraft-like-worlds/) (the AO rule)
+- [Gaffer on Games, *Fix Your Timestep*](https://gafferongames.com/post/fix_your_timestep/) (fixed-step physics)
+- [`tcell`](https://github.com/gdamore/tcell), truecolor terminal I/O
 
-## 📄 License
+## License
 
 [MIT](LICENSE) © Tyler
