@@ -6,7 +6,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
+	"github.com/tyler-void/cellar/internal/geom"
 )
 
 func TestClearResetsColorAndDepth(t *testing.T) {

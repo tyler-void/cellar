@@ -5,9 +5,9 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/tyler-void/TermiGoCraft/internal/input"
-	"github.com/tyler-void/TermiGoCraft/internal/physics"
-	"github.com/tyler-void/TermiGoCraft/internal/render"
+	"github.com/tyler-void/cellar/internal/input"
+	"github.com/tyler-void/cellar/internal/physics"
+	"github.com/tyler-void/cellar/internal/render"
 )
 
 // frameRate is the fixed render + physics cadence.

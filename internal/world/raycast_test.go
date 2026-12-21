@@ -3,7 +3,7 @@ package world
 import (
 	"testing"
 
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
+	"github.com/tyler-void/cellar/internal/geom"
 )
 
 func TestCastHitsExpectedCellAndFace(t *testing.T) {

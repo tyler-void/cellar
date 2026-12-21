@@ -5,12 +5,12 @@ package game
 import (
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/tyler-void/TermiGoCraft/internal/camera"
-	"github.com/tyler-void/TermiGoCraft/internal/entity"
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
-	"github.com/tyler-void/TermiGoCraft/internal/physics"
-	"github.com/tyler-void/TermiGoCraft/internal/render"
-	"github.com/tyler-void/TermiGoCraft/internal/world"
+	"github.com/tyler-void/cellar/internal/camera"
+	"github.com/tyler-void/cellar/internal/entity"
+	"github.com/tyler-void/cellar/internal/geom"
+	"github.com/tyler-void/cellar/internal/physics"
+	"github.com/tyler-void/cellar/internal/render"
+	"github.com/tyler-void/cellar/internal/world"
 )
 
 // Game holds all mutable run state.

@@ -7,7 +7,7 @@ package camera
 import (
 	"math"
 
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
+	"github.com/tyler-void/cellar/internal/geom"
 )
 
 // PitchLimit caps how far up/down the camera can look, avoiding a flip-over.

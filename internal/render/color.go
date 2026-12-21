@@ -5,8 +5,8 @@
 package render
 
 import (
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
-	"github.com/tyler-void/TermiGoCraft/internal/world"
+	"github.com/tyler-void/cellar/internal/geom"
+	"github.com/tyler-void/cellar/internal/world"
 )
 
 // Sky is the background color used to clear each frame.

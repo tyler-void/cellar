@@ -2,7 +2,7 @@
 // drawn by the triangle rasterizer rather than the voxel raycaster.
 package entity
 
-import "github.com/tyler-void/TermiGoCraft/internal/geom"
+import "github.com/tyler-void/cellar/internal/geom"
 
 // Entity is a positioned, colored triangle mesh in the world.
 type Entity struct {

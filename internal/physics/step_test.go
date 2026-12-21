@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
-	"github.com/tyler-void/TermiGoCraft/internal/world"
+	"github.com/tyler-void/cellar/internal/geom"
+	"github.com/tyler-void/cellar/internal/world"
 )
 
 const dt = 1.0 / 30

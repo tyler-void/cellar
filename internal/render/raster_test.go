@@ -3,10 +3,10 @@ package render
 import (
 	"testing"
 
-	"github.com/tyler-void/TermiGoCraft/internal/camera"
-	"github.com/tyler-void/TermiGoCraft/internal/entity"
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
-	"github.com/tyler-void/TermiGoCraft/internal/world"
+	"github.com/tyler-void/cellar/internal/camera"
+	"github.com/tyler-void/cellar/internal/entity"
+	"github.com/tyler-void/cellar/internal/geom"
+	"github.com/tyler-void/cellar/internal/world"
 )
 
 // countNonSky returns how many pixels differ from the sky color.

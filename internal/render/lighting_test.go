@@ -3,8 +3,8 @@ package render
 import (
 	"testing"
 
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
-	"github.com/tyler-void/TermiGoCraft/internal/world"
+	"github.com/tyler-void/cellar/internal/geom"
+	"github.com/tyler-void/cellar/internal/world"
 )
 
 // topHit builds a Hit on the +Y (top) face of cell (x,y,z) at in-face UV center.

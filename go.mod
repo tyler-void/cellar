@@ -1,4 +1,4 @@
-module github.com/tyler-void/TermiGoCraft
+module github.com/tyler-void/cellar
 
 go 1.24.2
 

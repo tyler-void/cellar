@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
+	"github.com/tyler-void/cellar/internal/geom"
 )
 
 func almost(a, b geom.Vec3) bool {

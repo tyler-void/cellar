@@ -3,9 +3,9 @@ package render
 import (
 	"math"
 
-	"github.com/tyler-void/TermiGoCraft/internal/camera"
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
-	"github.com/tyler-void/TermiGoCraft/internal/world"
+	"github.com/tyler-void/cellar/internal/camera"
+	"github.com/tyler-void/cellar/internal/geom"
+	"github.com/tyler-void/cellar/internal/world"
 )
 
 // projV is a vertex projected to pixel space with its camera-Z depth.

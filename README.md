@@ -1,14 +1,14 @@
 <div align="center">
 
-# 🧱 TermiGoCraft
+# 🧱 cellar
 
 **A first-person, Minecraft-style voxel world — rendered entirely in your terminal, in Go.**
 
 No game engine. No GPU. Just a hand-written software raycaster painting truecolor
 half-block pixels into a terminal, with real physics and ray-traced lighting.
 
-[![CI](https://github.com/tyler-void/TermiGoCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/tyler-void/TermiGoCraft/actions/workflows/ci.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/tyler-void/TermiGoCraft)](https://goreportcard.com/report/github.com/tyler-void/TermiGoCraft)
+[![CI](https://github.com/tyler-void/cellar/actions/workflows/ci.yml/badge.svg)](https://github.com/tyler-void/cellar/actions/workflows/ci.yml)
+[![Go Report Card](https://goreportcard.com/badge/github.com/tyler-void/cellar)](https://goreportcard.com/report/github.com/tyler-void/cellar)
 ![Go](https://img.shields.io/badge/Go-1.24%2B-00ADD8?logo=go&logoColor=white)
 ![Render loop](https://img.shields.io/badge/render%20loop-0%20allocs%2Fframe-success)
 ![Dependencies](https://img.shields.io/badge/dependencies-1-brightgreen)
@@ -17,7 +17,7 @@ half-block pixels into a terminal, with real physics and ray-traced lighting.
 </div>
 
 <p align="center">
-  <img src="docs/demo.gif" alt="TermiGoCraft — a first-person voxel world running in the terminal" width="700">
+  <img src="docs/demo.gif" alt="cellar — a first-person voxel world running in the terminal" width="700">
 </p>
 
 ---
@@ -77,9 +77,9 @@ That's comfortably inside the 33 ms / 30 FPS budget — the zero-allocation desi
 ## 🚀 Quick start
 
 ```bash
-git clone https://github.com/tyler-void/TermiGoCraft.git
-cd TermiGoCraft
-go run .          # or: make run  /  make build && ./termigocraft
+git clone https://github.com/tyler-void/cellar.git
+cd cellar
+go run .          # or: make run  /  make build && ./cellar
 ```
 
 Requires **Go 1.24+** and a **truecolor terminal** ([kitty](https://sw.kovidgoyal.net/kitty/) recommended; any terminal exporting `COLORTERM=truecolor` works, others fall back to the nearest palette).
@@ -125,14 +125,12 @@ data models, and contracts. Worth a read if you like seeing the *why* behind the
 
 This is a **proof of concept** — and a fun one. A terminal has hard ceilings a native
 window doesn't: low cell resolution, escape-sequence throughput, and no key-release
-events. So it'll never be as buttery as a GPU game, and that's fine.
+events. So it'll never be as buttery as a GPU game, and that's fine: the terminal is
+the point, and cellar stays there. No GPU or windowed port is planned.
 
-Because the engine is renderer-agnostic, the natural next step would be pointing the same
-`world` + `physics` + raycast logic at a real GPU window (ebiten / go-gl) for a smooth
-native build — the terminal-specific code is isolated to `render` and `input`.
-
-Other ideas left on the table: reflections / water, global illumination, a day/night
-cycle, world save/load, and true hold-to-move via the kitty keyboard protocol.
+Ideas left on the table, all inside the terminal: true hold-to-move via the kitty
+keyboard protocol, a day/night cycle, world save/load, reflections / water, and global
+illumination.
 
 ## 📚 References
 

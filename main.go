@@ -1,4 +1,4 @@
-// Command termigocraft is a first-person, Minecraft-style voxel world rendered
+// Command cellar is a first-person, Minecraft-style voxel world rendered
 // in the terminal. The world is drawn by a per-pixel voxel raycaster and
 // entities/overlays by a triangle rasterizer, both sharing one depth buffer.
 //
@@ -11,7 +11,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/tyler-void/TermiGoCraft/internal/game"
+	"github.com/tyler-void/cellar/internal/game"
 )
 
 func main() {

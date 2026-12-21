@@ -4,9 +4,9 @@ import (
 	"math"
 	"testing"
 
-	"github.com/tyler-void/TermiGoCraft/internal/camera"
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
-	"github.com/tyler-void/TermiGoCraft/internal/world"
+	"github.com/tyler-void/cellar/internal/camera"
+	"github.com/tyler-void/cellar/internal/geom"
+	"github.com/tyler-void/cellar/internal/world"
 )
 
 // buildWall returns a world with a solid wall plane at z=12 and a camera in the

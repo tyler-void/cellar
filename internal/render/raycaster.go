@@ -3,8 +3,8 @@ package render
 import (
 	"math"
 
-	"github.com/tyler-void/TermiGoCraft/internal/camera"
-	"github.com/tyler-void/TermiGoCraft/internal/world"
+	"github.com/tyler-void/cellar/internal/camera"
+	"github.com/tyler-void/cellar/internal/world"
 )
 
 // ViewDist is the maximum distance the world raycaster looks before giving up

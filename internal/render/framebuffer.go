@@ -5,7 +5,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/tyler-void/TermiGoCraft/internal/geom"
+	"github.com/tyler-void/cellar/internal/geom"
 )
 
 // upperHalfBlock renders the top half of a cell in the foreground color and the

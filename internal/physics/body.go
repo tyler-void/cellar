@@ -4,7 +4,7 @@
 // testable headlessly, and Step performs no heap allocation.
 package physics
 
-import "github.com/tyler-void/TermiGoCraft/internal/geom"
+import "github.com/tyler-void/cellar/internal/geom"
 
 // Mode is the movement model.
 type Mode uint8

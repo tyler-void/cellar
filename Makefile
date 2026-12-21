@@ -1,7 +1,7 @@
 .PHONY: build run test bench vet fmt clean
 
 build:
-	go build -o termigocraft .
+	go build -o cellar .
 
 run:
 	go run .
@@ -19,4 +19,4 @@ fmt:
 	gofmt -l -w .
 
 clean:
-	rm -f termigocraft
+	rm -f cellar
